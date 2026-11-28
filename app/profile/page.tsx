@@ -1,37 +1,34 @@
-"use client";
+﻿"use client";
 
-import { useEffect, useState } from "react";
 import { PageContainer, PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
-import { useRole, useTeacherId } from "@/lib/role-store";
-import { teachers } from "@/lib/data/teachers";
+import { useAuth } from "@/lib/auth-context";
+import type { UserRole } from "@/lib/types";
+
+const roleNames: Record<UserRole, string> = {
+  STUDENT: "Студент",
+  TEACHER: "Преподаватель",
+  ADMIN: "Администратор",
+};
 
 export default function ProfilePage() {
-  const role = useRole();
-  const teacherId = useTeacherId();
-  const [studentName, setStudentName] = useState("");
+  const { user, profile, loading } = useAuth();
 
-  useEffect(() => {
-    setStudentName(
-      localStorage.getItem("uniroom.student-name.v1")?.trim() || ""
+  if (loading) {
+    return (
+      <PageContainer>
+        <PageHeader
+          title="Мой профиль"
+          description="Загрузка информации об аккаунте..."
+        />
+      </PageContainer>
     );
-  }, []);
+  }
 
-  const teacher = teachers.find((item) => item.id === teacherId);
-
-  const roleName =
-    role === "ADMIN"
-      ? "Администратор"
-      : role === "TEACHER"
-        ? "Преподаватель"
-        : "Студент";
-
+  const role = profile?.role ?? "STUDENT";
+  const roleName = roleNames[role];
   const displayName =
-    role === "ADMIN"
-      ? "Администратор UniRoom"
-      : role === "TEACHER"
-        ? teacher?.name || "Преподаватель"
-        : studentName || "Имя не указано";
+    profile?.full_name || user?.email || "Пользователь";
 
   const initials = displayName
     .split(" ")
@@ -90,30 +87,42 @@ export default function ProfilePage() {
               <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
                 <div>
                   <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                    Имя
+                  </p>
+                  <p className="mt-1 font-semibold text-slate-900">
+                    {profile?.full_name || "Не указано"}
+                  </p>
+                </div>
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+                  <span className="text-lg">👤</span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                    Электронная почта
+                  </p>
+                  <p className="mt-1 truncate font-semibold text-slate-900">
+                    {user?.email || "Не указана"}
+                  </p>
+                </div>
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                  <span className="text-lg">✉</span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
                     Роль аккаунта
                   </p>
                   <p className="mt-1 font-semibold text-slate-900">
                     {roleName}
                   </p>
                 </div>
-
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    className="h-5 w-5"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                  >
-                    <path
-                      d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M4 20a8 8 0 0 1 16 0"
-                      strokeLinecap="round"
-                    />
-                  </svg>
+                  <span className="text-lg">♙</span>
                 </div>
               </div>
 
@@ -124,48 +133,23 @@ export default function ProfilePage() {
                       ID преподавателя
                     </p>
                     <p className="mt-1 font-semibold text-slate-900">
-                      {teacherId || "Не выбран"}
+                      {profile?.teacher_id || "Не привязан"}
                     </p>
                   </div>
-
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      className="h-5 w-5"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                    >
-                      <rect
-                        x="4"
-                        y="4"
-                        width="16"
-                        height="16"
-                        rx="3"
-                      />
-                      <path
-                        d="M8 9h8M8 13h8M8 17h4"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                    <span className="text-lg">▤</span>
                   </div>
                 </div>
               )}
 
-              {role === "STUDENT" && !studentName && (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                  <div className="flex gap-3">
-                    <span className="text-xl">ⓘ</span>
-                    <div>
-                      <p className="font-semibold text-amber-900">
-                        Имя пока не указано
-                      </p>
-                      <p className="mt-1 text-sm leading-5 text-amber-800">
-                        Укажите имя в форме бронирования, чтобы оно
-                        отображалось в профиле.
-                      </p>
-                    </div>
-                  </div>
+              {role === "STUDENT" && (
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                  <p className="font-semibold text-emerald-900">
+                    Аккаунт студента активен
+                  </p>
+                  <p className="mt-1 text-sm leading-5 text-emerald-800">
+                    Вы можете просматривать аудитории, расписание и отправлять заявки на бронирование.
+                  </p>
                 </div>
               )}
             </div>

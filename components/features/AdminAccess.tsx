@@ -1,33 +1,50 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useRole } from "@/lib/role-store";
+import { useAuth } from "@/lib/auth-context";
 import { PageContainer, PageHeader } from "@/components/ui/PageHeader";
 import AdminView from "@/components/features/AdminView";
 import AdminDashboard from "@/components/features/AdminDashboard";
 
-export default function AdminAccess() {
-  const role = useRole();
+export default function AdminAccess({
+  initialSection = "",
+}: {
+  initialSection?: string;
+}) {
+  const { user, profile, loading } = useAuth();
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
+  const [section, setSection] = useState(initialSection);
+
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    if (loading) return;
 
-  useEffect(() => {
-    if (mounted && role === "STUDENT") {
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
+
+    if (profile && profile.role === "STUDENT") {
       router.replace("/");
     }
-  }, [mounted, role, router]);
+  }, [loading, user, profile, router]);
 
-  if (!mounted || role === "STUDENT") {
+  if (loading || !user || !profile) {
+    return (
+      <PageContainer>
+        <p className="text-sm text-slate-500">
+          Проверка доступа...
+        </p>
+      </PageContainer>
+    );
+  }
+
+  if (profile.role === "STUDENT") {
     return null;
   }
 
-  const isAdmin = role === "ADMIN";
-  const isTeacher = role === "TEACHER";
+  const isAdmin = profile.role === "ADMIN";
 
   return (
     <PageContainer>
@@ -44,7 +61,13 @@ export default function AdminAccess() {
         }
       />
 
-      {isAdmin ? <AdminDashboard /> : <AdminView />}
+      {isAdmin && section === "schedule" ? (
+        <AdminView initialTab="schedule" />
+      ) : isAdmin ? (
+        <AdminDashboard />
+      ) : (
+        <AdminView />
+      )}
     </PageContainer>
   );
 }

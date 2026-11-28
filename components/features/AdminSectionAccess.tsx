@@ -1,8 +1,8 @@
-"use client";
+﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useRole } from "@/lib/role-store";
+import { useAuth } from "@/lib/auth-context";
 import AdminView from "@/components/features/AdminView";
 
 type AdminTab = "requests" | "rooms" | "buildings";
@@ -12,38 +12,32 @@ type Props = {
 };
 
 export default function AdminSectionAccess({ tab }: Props) {
-  const role = useRole();
+  const { user, profile, loading } = useAuth();
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
+
+  const isRestricted =
+    profile?.role === "TEACHER" &&
+    (tab === "rooms" || tab === "buildings");
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    if (loading) return;
 
-  useEffect(() => {
-    if (!mounted) return;
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
 
-    if (role === "STUDENT") {
+    if (profile?.role === "STUDENT") {
       router.replace("/");
       return;
     }
 
-    if (
-      role === "TEACHER" &&
-      (tab === "rooms" || tab === "buildings")
-    ) {
+    if (isRestricted) {
       router.replace("/admin");
     }
-  }, [mounted, role, tab, router]);
+  }, [loading, user, profile, isRestricted, router]);
 
-  if (!mounted || role === "STUDENT") {
-    return null;
-  }
-
-  if (
-    role === "TEACHER" &&
-    (tab === "rooms" || tab === "buildings")
-  ) {
+  if (loading || !user || !profile || profile.role === "STUDENT" || isRestricted) {
     return null;
   }
 

@@ -256,6 +256,20 @@ export default function AdminDashboard() {
               Перейти →
             </span>
           </Link>
+          <Link
+  href="/admin/schedule"
+  className="rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-blue-300 hover:shadow-sm"
+>
+  <h4 className="font-semibold text-slate-900">
+    Расписание
+  </h4>
+  <p className="mt-2 text-sm text-slate-500">
+    Создание и управление регулярным расписанием занятий.
+  </p>
+  <span className="mt-4 block text-sm font-medium text-blue-600">
+    Перейти →
+  </span>
+</Link>
         </div>
       </section>
     </div>

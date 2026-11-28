@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 
@@ -10,9 +10,10 @@ import {
   getRoomDay,
 } from "@/lib/availability";
 import { timeSlots } from "@/lib/data/time-slots";
-import { teachers } from "@/lib/data/teachers";
+import { useAuth } from "@/lib/auth-context";
+import { createClient } from "@/lib/supabase/client";
+import { createBookingInSupabase } from "@/lib/supabase/bookings";
 import {
-  addBooking,
   useBuildings,
   useOccupations,
   useRooms,
@@ -37,14 +38,58 @@ import {
 
 const STUDENT_NAME_KEY = "uniroom.student-name.v1";
 
+type TeacherOption = {
+  id: string;
+  full_name: string;
+};
+
 export default function BookingForm() {
   const params = useSearchParams();
   const today = useToday();
   const role = useRole();
+  const { user, profile } = useAuth();
 
   const rooms = useRooms();
   const buildings = useBuildings();
   const occupations = useOccupations();
+
+  const [teachers, setTeachers] = useState<TeacherOption[]>([]);
+  const [teachersLoading, setTeachersLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadTeachers() {
+      try {
+        const supabase = createClient();
+
+        const { data, error } = await supabase
+          .from("teachers")
+          .select("id, full_name")
+          .order("full_name");
+
+        if (error) {
+          throw error;
+        }
+
+        if (active) {
+          setTeachers(data ?? []);
+        }
+      } catch (error) {
+        console.error("Ошибка загрузки преподавателей:", error);
+      } finally {
+        if (active) {
+          setTeachersLoading(false);
+        }
+      }
+    }
+
+    void loadTeachers();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const initialRoom =
     params.get("roomId") ?? params.get("room") ?? "";
@@ -131,7 +176,7 @@ export default function BookingForm() {
     setSubmitError("");
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     setCreatedId(null);
@@ -178,43 +223,32 @@ export default function BookingForm() {
         return;
       }
 
+      if (!user || !profile) {
+        throw new Error("Необходимо войти в аккаунт");
+      }
+
       const requester = candidate.requester.trim();
 
-      const result = addBooking({
+      const created = await createBookingInSupabase({
         requester,
-        teacherId: candidate.teacherId,
-        room: selectedRoom.number,
+        requesterId: user.id,
+        teacherId: values.teacherId || undefined,
         roomId: selectedRoom.id,
-        buildingId: selectedRoom.buildingId,
-        floor: selectedRoom.floor,
-        date: candidate.date,
-        start: candidate.start,
-        end: candidate.end,
-        purpose: candidate.purpose.trim(),
+        purpose: values.purpose,
+        date,
+        start: values.start,
+        end: values.end,
       });
 
-      if (!result.ok) {
-        setServerConflicts(
-          result.conflicts.map(describeOccupation),
-        );
-
-        setSubmitError(
-          result.message ||
-            (result.conflicts.length > 0
-              ? "Выбранное время занято. Выберите другую пару."
-              : "Не удалось создать заявку."),
-        );
-        return;
-      }
+      setCreatedId(created.id);
+      window.dispatchEvent(new Event("bookings-updated"));
+      setSubmitError("");
 
       try {
         localStorage.setItem(STUDENT_NAME_KEY, requester);
       } catch {
-        // Заявка уже создана. Ошибка записи имени не отменяет бронирование.
+        // Ошибка сохранения имени не отменяет созданную заявку.
       }
-
-      setCreatedId(result.booking.id);
-      setSubmitError("");
 
       setValues((current) => ({
         ...current,
@@ -224,7 +258,9 @@ export default function BookingForm() {
       console.error("Ошибка отправки заявки:", error);
 
       setSubmitError(
-        "Произошла ошибка при отправке заявки. Попробуйте ещё раз.",
+        error instanceof Error
+          ? error.message
+          : "Произошла ошибка при отправке заявки. Попробуйте ещё раз.",
       );
     }
   }
@@ -338,14 +374,25 @@ export default function BookingForm() {
                   update("teacherId", event.target.value)
                 }
               >
-                <option value="">Выберите преподавателя</option>
+                <option value="">
+                  {teachersLoading
+                    ? "Загрузка преподавателей..."
+                    : "Выберите преподавателя"}
+                </option>
 
                 {teachers.map((teacher) => (
                   <option key={teacher.id} value={teacher.id}>
-                    {teacher.name}
+                    {teacher.full_name}
                   </option>
                 ))}
               </SelectField>
+
+              {!teachersLoading && teachers.length === 0 && (
+                <p className="text-sm text-amber-600 sm:col-span-2">
+                  Список преподавателей пуст. Проверьте таблицу teachers
+                  в Supabase.
+                </p>
+              )}
             </div>
 
             <div className="border-t border-slate-100 pt-5">
@@ -594,7 +641,7 @@ export default function BookingForm() {
             <div className="flex flex-col gap-3 border-t border-slate-100 pt-5 sm:flex-row">
               <Button
                 type="submit"
-                disabled={!selectedRoom}
+                disabled={!selectedRoom || teachersLoading}
               >
                 Отправить заявку
               </Button>

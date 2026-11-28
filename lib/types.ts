@@ -70,3 +70,15 @@ export type TimeSlot = {
   start: string;
   end: string;
 };
+export type RecurringSchedule = {
+  id: number;
+  classroomId: string;
+  title: string;
+  teacherName?: string;
+  dayOfWeek: number;
+  start: string;
+  end: string;
+  validFrom: string;
+  validUntil?: string;
+  active: boolean;
+};

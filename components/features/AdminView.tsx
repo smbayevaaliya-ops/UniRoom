@@ -9,6 +9,7 @@ import {
   useRooms,
   useBuildings,
   useOccupations,
+  useRecurringSchedules,
   updateBookingStatus,
   updateBookingTeacher,
   toggleRoomActive,
@@ -19,6 +20,9 @@ import {
   addBuilding,
   updateBuilding,
   deleteBuilding,
+  addRecurringSchedule,
+  updateRecurringSchedule,
+  deleteRecurringSchedule,
 } from "@/lib/stores";
 import { useRole, useTeacherId } from "@/lib/role-store";
 import { teachers } from "@/lib/data/teachers";
@@ -27,9 +31,10 @@ import type {
   BookingStatus,
   Classroom,
   Building,
+  RecurringSchedule,
 } from "@/lib/types";
 
-type Tab = "requests" | "rooms" | "buildings";
+type Tab = "requests" | "rooms" | "buildings" | "schedule";
 
 type AdminViewProps = {
   initialTab?: Tab;
@@ -53,6 +58,41 @@ type BuildingForm = {
   address: string;
 };
 
+type RecurringForm = {
+  classroomId: string;
+  title: string;
+  teacherName: string;
+  dayOfWeek: string;
+  start: string;
+  end: string;
+  validFrom: string;
+  validUntil: string;
+};
+
+const lessonPairs = [
+  { label: "1 пара · 08:00–08:50", start: "08:00", end: "08:50" },
+  { label: "2 пара · 09:00–09:50", start: "09:00", end: "09:50" },
+  { label: "3 пара · 10:00–10:50", start: "10:00", end: "10:50" },
+  { label: "4 пара · 11:00–11:50", start: "11:00", end: "11:50" },
+  { label: "5 пара · 12:00–12:50", start: "12:00", end: "12:50" },
+  { label: "6 пара · 13:00–13:50", start: "13:00", end: "13:50" },
+  { label: "7 пара · 14:45–15:35", start: "14:45", end: "15:35" },
+  { label: "8 пара · 15:45–16:35", start: "15:45", end: "16:35" },
+  { label: "9 пара · 16:45–17:35", start: "16:45", end: "17:35" },
+  { label: "10 пара · 17:40–18:30", start: "17:40", end: "18:30" },
+];
+
+const emptyRecurringForm: RecurringForm = {
+  classroomId: "",
+  title: "",
+  teacherName: "",
+  dayOfWeek: "1",
+  start: "10:00",
+  end: "10:50",
+  validFrom: new Date().toISOString().slice(0, 10),
+  validUntil: "",
+};
+
 const emptyRoomForm: RoomForm = {
   number: "",
   name: "",
@@ -69,6 +109,16 @@ const emptyBuildingForm: BuildingForm = {
   floors: "1",
   address: "",
 };
+
+const weekdays = [
+  "Воскресенье",
+  "Понедельник",
+  "Вторник",
+  "Среда",
+  "Четверг",
+  "Пятница",
+  "Суббота",
+];
 
 export default function AdminView({
   initialTab = "requests",
@@ -89,9 +139,9 @@ export default function AdminView({
   const buildings = useBuildings();
   const occupations = useOccupations();
   const today = useToday();
+  const recurringSchedules = useRecurringSchedules();
 
   const [activeTab, setActiveTab] = useState<Tab>(initialTab);
-
   const [filter, setFilter] = useState<"ALL" | BookingStatus>("ALL");
 
   const [editingBooking, setEditingBooking] = useState<number | null>(null);
@@ -121,6 +171,14 @@ export default function AdminView({
     "newest" | "oldest" | "date" | "room"
   >("newest");
 
+  const [recurringForm, setRecurringForm] =
+    useState<RecurringForm>(emptyRecurringForm);
+  const [editingRecurringId, setEditingRecurringId] =
+    useState<number | null>(null);
+  const [showRecurringForm, setShowRecurringForm] = useState(false);
+  const [recurringError, setRecurringError] = useState("");
+  const [recurringSaving, setRecurringSaving] = useState(false);
+
   const visibleBookings = useMemo(() => {
     if (isTeacher) {
       if (!teacherId) return [];
@@ -132,6 +190,114 @@ export default function AdminView({
 
     return bookings;
   }, [bookings, isTeacher, teacherId]);
+
+  const openRecurringForm = (schedule?: RecurringSchedule) => {
+    setRecurringError("");
+    setEditingRecurringId(schedule?.id ?? null);
+
+    setRecurringForm(
+      schedule
+        ? {
+            classroomId: schedule.classroomId,
+            title: schedule.title,
+            teacherName: schedule.teacherName ?? "",
+            dayOfWeek: String(schedule.dayOfWeek),
+            start: schedule.start,
+            end: schedule.end,
+            validFrom: schedule.validFrom,
+            validUntil: schedule.validUntil ?? "",
+          }
+        : {
+            ...emptyRecurringForm,
+            classroomId: rooms[0]?.id ?? "",
+          },
+    );
+
+    setShowRecurringForm(true);
+  };
+
+  const handleRecurringSave = async () => {
+    setRecurringError("");
+
+    if (!recurringForm.classroomId || !recurringForm.title.trim()) {
+      setRecurringError("Заполните аудиторию и название занятия.");
+      return;
+    }
+
+    if (recurringForm.end <= recurringForm.start) {
+      setRecurringError("Время окончания должно быть позже начала.");
+      return;
+    }
+
+    if (
+      recurringForm.validUntil &&
+      recurringForm.validUntil < recurringForm.validFrom
+    ) {
+      setRecurringError("Дата окончания не может быть раньше даты начала.");
+      return;
+    }
+
+    setRecurringSaving(true);
+
+    const data = {
+      classroomId: recurringForm.classroomId,
+      title: recurringForm.title.trim(),
+      teacherName: recurringForm.teacherName.trim(),
+      dayOfWeek: Number(recurringForm.dayOfWeek),
+      start: recurringForm.start,
+      end: recurringForm.end,
+      validFrom: recurringForm.validFrom,
+      validUntil: recurringForm.validUntil || undefined,
+      active: editingRecurringId
+        ? recurringSchedules.find(
+            (item) => item.id === editingRecurringId,
+          )?.active ?? true
+        : true,
+    };
+
+    const result = editingRecurringId
+      ? await updateRecurringSchedule(editingRecurringId, data)
+      : await addRecurringSchedule(data);
+
+    setRecurringSaving(false);
+
+    if (!result.ok) {
+      setRecurringError(result.message);
+      return;
+    }
+
+    setShowRecurringForm(false);
+    setEditingRecurringId(null);
+    setRecurringForm(emptyRecurringForm);
+  };
+
+  const handleRecurringDelete = async (id: number) => {
+    if (!window.confirm("Удалить это регулярное занятие?")) return;
+
+    const result = await deleteRecurringSchedule(id);
+
+    if (!result.ok) {
+      setRecurringError(result.message);
+    }
+  };
+
+  const handleRecurringToggle = async (schedule: RecurringSchedule) => {
+    const result = await updateRecurringSchedule(schedule.id, {
+      classroomId: schedule.classroomId,
+      title: schedule.title,
+      teacherName: schedule.teacherName,
+      dayOfWeek: schedule.dayOfWeek,
+      start: schedule.start,
+      end: schedule.end,
+      validFrom: schedule.validFrom,
+      validUntil: schedule.validUntil,
+      active: !schedule.active,
+    });
+
+    if (!result.ok) {
+      setRecurringError(result.message);
+    }
+  };
 
   const filteredBookings = useMemo(() => {
     let result = [...visibleBookings];
@@ -258,8 +424,8 @@ export default function AdminView({
 
     return (
       booking.teacherId === teacherId &&
-    (booking.status === "PENDING" ||
-      booking.status === "REVISION")
+      (booking.status === "PENDING" ||
+        booking.status === "REVISION")
     );
   }
 
@@ -367,7 +533,7 @@ export default function AdminView({
     setShowRoomForm(true);
   }
 
-  function saveRoom(event: React.FormEvent<HTMLFormElement>) {
+  async function saveRoom(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (!isAdmin) return;
@@ -425,7 +591,7 @@ export default function AdminView({
     };
 
     if (editingRoomId) {
-      const result = updateRoom(editingRoomId, roomData);
+      const result = await updateRoom(editingRoomId, roomData);
 
       if (!result.ok) {
         setRoomError(
@@ -434,7 +600,7 @@ export default function AdminView({
         return;
       }
     } else {
-      const result = addRoom({
+      const result = await addRoom({
         ...roomData,
         number: roomForm.number.trim(),
         active: true,
@@ -454,7 +620,7 @@ export default function AdminView({
     setRoomError("");
   }
 
-  function handleDeleteRoom(room: Classroom) {
+  async function handleDeleteRoom(room: Classroom) {
     if (!isAdmin) return;
 
     if (
@@ -465,7 +631,7 @@ export default function AdminView({
       return;
     }
 
-    const result = deleteRoom(room.id);
+    const result = await deleteRoom(room.id);
 
     if (!result.ok) {
       alert(result.message || "Не удалось удалить аудиторию.");
@@ -496,7 +662,7 @@ export default function AdminView({
     setShowBuildingForm(true);
   }
 
-  function saveBuilding(event: React.FormEvent<HTMLFormElement>) {
+  async function saveBuilding(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (!isAdmin) return;
@@ -522,8 +688,8 @@ export default function AdminView({
     };
 
     const result = editingBuildingId
-      ? updateBuilding(editingBuildingId, buildingData)
-      : addBuilding(buildingData);
+      ? await updateBuilding(editingBuildingId, buildingData)
+      : await addBuilding(buildingData);
 
     if (!result.ok) {
       setBuildingError(
@@ -538,24 +704,25 @@ export default function AdminView({
     setBuildingError("");
   }
 
-  function handleDeleteBuilding(building: Building) {
+  async function handleDeleteBuilding(building: Building) {
     if (!isAdmin) return;
 
     if (!confirm(`Удалить ${building.name}?`)) {
       return;
     }
 
-    const result = deleteBuilding(building.id);
+    const result = await deleteBuilding(building.id);
 
     if (!result.ok) {
       alert(result.message || "Не удалось удалить корпус.");
     }
   }
 
-  function handleToggleRoom(roomId: string) {
+  async function handleToggleRoom(roomId: string) {
     if (!isAdmin) return;
 
-    toggleRoomActive(roomId);
+    const result = await toggleRoomActive(roomId);
+    if (!result.ok) alert(result.message || "Не удалось изменить аудиторию.");
   }
 
   const visibleRooms = rooms.filter(
@@ -609,7 +776,7 @@ export default function AdminView({
           <button
             type="button"
             onClick={handleReset}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 font-medium text-slate-700 transition-colors hover:bg-slate-50 text-sm font-medium hover:bg-slate-50"
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
           >
             Сбросить демо-данные
           </button>
@@ -695,6 +862,18 @@ export default function AdminView({
               >
                 Корпуса
               </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("schedule")}
+                className={`rounded-xl px-4 py-2 text-sm font-medium ${
+                  activeTab === "schedule"
+                    ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-600/20"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                Расписание
+              </button>
             </>
           )}
         </div>
@@ -703,152 +882,114 @@ export default function AdminView({
       {activeTab === "requests" && (
         <div className="space-y-4">
           <div className="grid gap-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
-            <label className="text-sm">
-              Статус заявки
 
-              <select
-                value={filter}
-                onChange={(event) =>
-                  setFilter(
-                    event.target.value as "ALL" | BookingStatus,
-                  )
-                }
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700 shadow-sm outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
-              >
-                <option value="ALL">Все статусы</option>
-                <option value="PENDING">На рассмотрении</option>
-                <option value="APPROVED">Одобренные</option>
-                <option value="REVISION">На доработке</option>
-                <option value="REJECTED">Отклонённые</option>
-                <option value="CANCELLED">Отменённые</option>
-              </select>
-            </label>
+  <label className="text-sm">
+    Статус заявки
+    <select
+      value={filter}
+      onChange={(event) => setFilter(event.target.value as "ALL" | BookingStatus)}
+      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700 shadow-sm"
+    >
+      <option value="ALL">Все статусы</option>
+      <option value="PENDING">На рассмотрении</option>
+      <option value="APPROVED">Одобренные</option>
+      <option value="REVISION">На доработке</option>
+      <option value="REJECTED">Отклонённые</option>
+      <option value="CANCELLED">Отменённые</option>
+    </select>
+  </label>
 
-            <label className="text-sm">
-              Дата
+  <label className="text-sm">
+    Дата
+    <input
+      type="date"
+      value={selectedDate}
+      onChange={(event) => setSelectedDate(event.target.value)}
+      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700"
+    />
+  </label>
 
-              <input
-                type="date"
-                value={selectedDate}
-                onChange={(event) =>
-                  setSelectedDate(event.target.value)
-                }
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
-              />
-            </label>
+  <label className="text-sm">
+    Корпус
+    <select
+      value={selectedBuilding}
+      onChange={(event) => {
+        setSelectedBuilding(event.target.value);
+        setSelectedRoomIds([]);
+      }}
+      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700"
+    >
+      <option value="all">Все корпуса</option>
+      {buildings.map((building) => (
+        <option key={building.id} value={building.id}>
+          {building.name}
+        </option>
+      ))}
+    </select>
+  </label>
 
-            <label className="text-sm">
-              Корпус и аудитории
+  <label className="text-sm">
+    Сортировка
+    <select
+      value={sortBy}
+      onChange={(event) =>
+        setSortBy(event.target.value as "newest" | "oldest" | "date" | "room")
+      }
+      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700"
+    >
+      <option value="newest">Сначала новые</option>
+      <option value="oldest">Сначала старые</option>
+      <option value="date">По дате и времени</option>
+      <option value="room">По номеру аудитории</option>
+    </select>
+  </label>
 
-              <select
-                value={selectedBuilding}
-                onChange={(event) => {
-                  setSelectedBuilding(event.target.value);
-                  setSelectedRoomIds([]);
-                }}
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700 shadow-sm outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
-              >
-                <option value="all">Все корпуса</option>
+  <label className="text-sm">
+    Аудитория
+    <select
+      value={selectedRoomIds[0] ?? ""}
+      onChange={(event) =>
+        setSelectedRoomIds(event.target.value ? [event.target.value] : [])
+      }
+      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700"
+    >
+      <option value="">Все аудитории</option>
+      {rooms
+        .filter(
+          (room) =>
+            selectedBuilding === "all" ||
+            room.buildingId === selectedBuilding,
+        )
+        .sort((a, b) =>
+          a.number.localeCompare(b.number, "ru", { numeric: true }),
+        )
+        .map((room) => (
+          <option key={room.id} value={room.id}>
+            Аудитория {room.number} — {getBuildingName(room.buildingId)}
+          </option>
+        ))}
+    </select>
+  </label>
 
-                {buildings.map((building) => (
-                  <option key={building.id} value={building.id}>
-                    {building.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="text-sm">
-              Сортировка
-
-              <select
-                value={sortBy}
-                onChange={(event) =>
-                  setSortBy(
-                    event.target.value as
-                      | "newest"
-                      | "oldest"
-                      | "date"
-                      | "room",
-                  )
-                }
-                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700 shadow-sm outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
-              >
-                <option value="newest">Сначала новые</option>
-                <option value="oldest">Сначала старые</option>
-                <option value="date">По дате и времени</option>
-                <option value="room">По номеру аудитории</option>
-              </select>
-            </label>
-
-            <div className="sm:col-span-2 lg:col-span-4">
-              <p className="mb-2 text-sm font-medium">
-                Выберите аудитории
-              </p>
-
-              <div className="flex flex-wrap gap-2">
-                {rooms
-                  .filter(
-                    (room) =>
-                      selectedBuilding === "all" ||
-                      room.buildingId === selectedBuilding,
-                  )
-                  .sort((a, b) =>
-                    a.number.localeCompare(b.number, "ru", {
-                      numeric: true,
-                    }),
-                  )
-                  .map((room) => {
-                    const selected = selectedRoomIds.includes(room.id);
-
-                    return (
-                      <button
-                        key={room.id}
-                        type="button"
-                        onClick={() =>
-                          setSelectedRoomIds((current) =>
-                            selected
-                              ? current.filter(
-                                  (id) => id !== room.id,
-                                )
-                              : [...current, room.id],
-                          )
-                        }
-                        className={`rounded-lg border px-3 py-2 text-xs font-medium ${
-                          selected
-                            ? "border-blue-600 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-600/20"
-                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                        }`}
-                      >
-                        {room.number}
-                      </button>
-                    );
-                  })}
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between sm:col-span-2 lg:col-span-4">
-              <p className="text-xs text-slate-500">
-                Найдено заявок: {filteredBookings.length}
-              </p>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setFilter("ALL");
-                  setSelectedDate("");
-                  setSelectedBuilding("all");
-                  setSelectedRoomIds([]);
-                  setSortBy("newest");
-                }}
-                className="text-sm font-medium text-blue-600 hover:underline"
-              >
-                Сбросить фильтры
-              </button>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+  <div className="flex items-center justify-between sm:col-span-2 lg:col-span-4">
+    <p className="text-xs text-slate-500">
+      Найдено заявок: {filteredBookings.length}
+    </p>
+    <button
+      type="button"
+      onClick={() => {
+        setFilter("ALL");
+        setSelectedDate("");
+        setSelectedBuilding("all");
+        setSelectedRoomIds([]);
+        setSortBy("newest");
+      }}
+      className="text-sm font-medium text-blue-600 hover:underline"
+    >
+      Сбросить фильтры
+    </button>
+  </div>
+</div><div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-sm">
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50/80 text-slate-500">
                 <tr>
@@ -858,7 +999,6 @@ export default function AdminView({
                   <th className="p-4">Цель</th>
                   <th className="p-4">Статус</th>
                   <th className="p-4">Действия</th>
-
                   <th className="p-4">Преподаватель</th>
                 </tr>
               </thead>
@@ -949,11 +1089,7 @@ export default function AdminView({
                         ) : canManage && isAdmin && item.status === "APPROVED" ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (confirm("Отменить это бронирование?")) {
-                                changeStatus(item.id, "CANCELLED");
-                              }
-                            }}
+                            onClick={() => changeStatus(item.id, "CANCELLED")}
                             className="rounded-lg bg-red-600 px-3 py-2 text-xs text-white"
                           >
                             Отменить бронирование
@@ -990,7 +1126,9 @@ export default function AdminView({
                             ))}
                           </select>
                         ) : (
-                          teachers.find((teacher) => teacher.id === item.teacherId)?.name ?? "Не назначен"
+                          teachers.find(
+                            (teacher) => teacher.id === item.teacherId,
+                          )?.name ?? "Не назначен"
                         )}
                       </td>
                     </tr>
@@ -1023,7 +1161,7 @@ export default function AdminView({
               onChange={(event) =>
                 setSelectedBuilding(event.target.value)
               }
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-slate-700 shadow-sm transition-colors hover:border-blue-300 text-sm"
+              className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700 shadow-sm transition-colors hover:border-blue-300"
             >
               <option value="all">Все корпуса</option>
 
@@ -1038,7 +1176,7 @@ export default function AdminView({
               type="button"
               onClick={openNewRoomForm}
               disabled={buildings.length === 0}
-              className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 shadow-md shadow-blue-600/20 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/25 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+              className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-md shadow-blue-600/20 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/25 disabled:opacity-50"
             >
               + Добавить аудиторию
             </button>
@@ -1229,7 +1367,7 @@ export default function AdminView({
               <div className="flex gap-2">
                 <button
                   type="submit"
-                  className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 shadow-md shadow-blue-600/20 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/25 px-5 py-2 text-sm text-white"
+                  className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2 text-sm text-white shadow-md shadow-blue-600/20 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/25"
                 >
                   Сохранить
                 </button>
@@ -1237,7 +1375,7 @@ export default function AdminView({
                 <button
                   type="button"
                   onClick={() => setShowRoomForm(false)}
-                  className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 font-medium text-slate-700 transition hover:bg-slate-50 text-sm"
+                  className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
                 >
                   Отмена
                 </button>
@@ -1326,7 +1464,7 @@ export default function AdminView({
             <button
               type="button"
               onClick={openNewBuildingForm}
-              className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 shadow-md shadow-blue-600/20 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/25 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+              className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-md shadow-blue-600/20 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/25"
             >
               + Добавить корпус
             </button>
@@ -1403,7 +1541,7 @@ export default function AdminView({
               <div className="flex gap-2">
                 <button
                   type="submit"
-                  className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 shadow-md shadow-blue-600/20 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/25 px-5 py-2 text-sm text-white"
+                  className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2 text-sm text-white shadow-md shadow-blue-600/20 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/25"
                 >
                   Сохранить
                 </button>
@@ -1411,7 +1549,7 @@ export default function AdminView({
                 <button
                   type="button"
                   onClick={() => setShowBuildingForm(false)}
-                  className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 font-medium text-slate-700 transition hover:bg-slate-50 text-sm"
+                  className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
                 >
                   Отмена
                 </button>
@@ -1464,9 +1602,7 @@ export default function AdminView({
 
                   <div className="mt-4 grid grid-cols-2 gap-3">
                     <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-xs text-slate-500">
-                        Этажи
-                      </p>
+                      <p className="text-xs text-slate-500">Этажи</p>
                       <p className="mt-1 text-xl font-bold">
                         {building.floors}
                       </p>
@@ -1482,9 +1618,7 @@ export default function AdminView({
                     </div>
 
                     <div className="rounded-xl bg-slate-50 p-3">
-                      <p className="text-xs text-slate-500">
-                        Активные
-                      </p>
+                      <p className="text-xs text-slate-500">Активные</p>
                       <p className="mt-1 text-xl font-bold">
                         {activeBuildingRooms.length}
                       </p>
@@ -1548,8 +1682,349 @@ export default function AdminView({
         </div>
       )}
 
+      {isAdmin && activeTab === "schedule" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">
+                Регулярное расписание
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Управление постоянными занятиями в аудиториях.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => openRecurringForm()}
+              disabled={rooms.length === 0}
+              className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-md shadow-blue-600/20 disabled:opacity-50"
+            >
+              + Добавить занятие
+            </button>
+          </div>
+
+          {showRecurringForm && (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleRecurringSave();
+              }}
+              className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+            >
+              <h3 className="text-lg font-bold">
+                {editingRecurringId
+                  ? "Редактирование занятия"
+                  : "Новое регулярное занятие"}
+              </h3>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="text-sm">
+                  Аудитория
+                  <select
+                    required
+                    value={recurringForm.classroomId}
+                    onChange={(event) =>
+                      setRecurringForm({
+                        ...recurringForm,
+                        classroomId: event.target.value,
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-200 p-3"
+                  >
+                    <option value="">Выберите аудиторию</option>
+                    {rooms.map((room) => (
+                      <option key={room.id} value={room.id}>
+                        {room.number} — {room.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="text-sm">
+                  Название занятия
+                  <input
+                    required
+                    value={recurringForm.title}
+                    onChange={(event) =>
+                      setRecurringForm({
+                        ...recurringForm,
+                        title: event.target.value,
+                      })
+                    }
+                    placeholder="Например, Лекция по математике"
+                    className="mt-1 w-full rounded-xl border border-slate-200 p-3"
+                  />
+                </label>
+
+                <label className="text-sm">
+                  Преподаватель
+                  <input
+                    value={recurringForm.teacherName}
+                    onChange={(event) =>
+                      setRecurringForm({
+                        ...recurringForm,
+                        teacherName: event.target.value,
+                      })
+                    }
+                    placeholder="ФИО преподавателя"
+                    className="mt-1 w-full rounded-xl border border-slate-200 p-3"
+                  />
+                </label>
+
+                <label className="text-sm">
+                  День недели
+                  <select
+                    value={recurringForm.dayOfWeek}
+                    onChange={(event) =>
+                      setRecurringForm({
+                        ...recurringForm,
+                        dayOfWeek: event.target.value,
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-200 p-3"
+                  >
+                    {weekdays.map((day, index) => (
+                      <option key={index} value={index}>
+                        {day}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="text-sm">
+                  <div>
+  <label className="mb-1 block text-sm font-medium">
+    Время пары
+  </label>
+
+  <select
+    value={`${recurringForm.start}-${recurringForm.end}`}
+    onChange={(e) => {
+      const pair = lessonPairs.find(
+        (item) => `${item.start}-${item.end}` === e.target.value,
+      );
+
+      if (pair) {
+        setRecurringForm((prev) => ({
+          ...prev,
+          start: pair.start,
+          end: pair.end,
+        }));
+      }
+    }}
+    className="w-full rounded-lg border px-3 py-2"
+  >
+    {lessonPairs.map((pair) => (
+      <option
+        key={pair.start}
+        value={`${pair.start}-${pair.end}`}
+      >
+        {pair.label}
+      </option>
+    ))}
+  </select>
+</div>
+                  <input
+                    type="time"
+                    required
+                    value={recurringForm.end}
+                    onChange={(event) =>
+                      setRecurringForm({
+                        ...recurringForm,
+                        end: event.target.value,
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-200 p-3"
+                  />
+                </label>
+
+                <label className="text-sm">
+                  Действует с
+                  <input
+                    type="date"
+                    required
+                    value={recurringForm.validFrom}
+                    onChange={(event) =>
+                      setRecurringForm({
+                        ...recurringForm,
+                        validFrom: event.target.value,
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-200 p-3"
+                  />
+                </label>
+
+                <label className="text-sm">
+                  Действует до
+                  <input
+                    type="date"
+                    value={recurringForm.validUntil}
+                    onChange={(event) =>
+                      setRecurringForm({
+                        ...recurringForm,
+                        validUntil: event.target.value,
+                      })
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-200 p-3"
+                  />
+                  <span className="mt-1 block text-xs text-slate-500">
+                    Оставьте пустым, если дата окончания не ограничена.
+                  </span>
+                </label>
+              </div>
+
+              {recurringError && (
+                <p className="text-sm text-red-600">{recurringError}</p>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  disabled={recurringSaving}
+                  className="rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+                >
+                  {recurringSaving ? "Сохранение..." : "Сохранить"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRecurringForm(false);
+                    setEditingRecurringId(null);
+                    setRecurringError("");
+                  }}
+                  className="rounded-xl border border-slate-200 px-5 py-2.5 text-sm"
+                >
+                  Отмена
+                </button>
+              </div>
+            </form>
+          )}
+
+          {recurringError && !showRecurringForm && (
+            <p className="text-sm text-red-600">{recurringError}</p>
+          )}
+
+          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <table className="w-full min-w-[850px] text-left text-sm">
+              <thead className="bg-slate-50 text-slate-500">
+                <tr>
+                  <th className="p-4">Занятие</th>
+                  <th className="p-4">Аудитория</th>
+                  <th className="p-4">Преподаватель</th>
+                  <th className="p-4">День</th>
+                  <th className="p-4">Время</th>
+                  <th className="p-4">Период</th>
+                  <th className="p-4">Статус</th>
+                  <th className="p-4">Действия</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {recurringSchedules.map((schedule) => {
+                  const room = rooms.find(
+                    (item) => item.id === schedule.classroomId,
+                  );
+
+                  return (
+                    <tr
+                      key={schedule.id}
+                      className="border-t border-slate-100 hover:bg-slate-50"
+                    >
+                      <td className="p-4 font-medium">
+                        {schedule.title}
+                      </td>
+
+                      <td className="p-4">
+                        {room
+                          ? `№ ${room.number}`
+                          : "Аудитория не найдена"}
+                      </td>
+
+                      <td className="p-4">
+                        {schedule.teacherName || "Не указан"}
+                      </td>
+
+                      <td className="p-4">
+                        {weekdays[schedule.dayOfWeek] ?? "Не указан"}
+                      </td>
+
+                      <td className="p-4">
+                        {schedule.start}–{schedule.end}
+                      </td>
+
+                      <td className="p-4">
+                        {schedule.validFrom}
+                        <br />
+                        {schedule.validUntil || "Без ограничения"}
+                      </td>
+
+                      <td className="p-4">
+                        <span
+                          className={`rounded-full px-3 py-1 text-xs ${
+                            schedule.active
+                              ? "bg-green-100 text-green-700"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {schedule.active ? "Активно" : "Отключено"}
+                        </span>
+                      </td>
+
+                      <td className="p-4">
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openRecurringForm(schedule)}
+                            className="rounded-lg border px-3 py-2 text-xs hover:bg-slate-50"
+                          >
+                            Изменить
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleRecurringToggle(schedule)
+                            }
+                            className="rounded-lg border px-3 py-2 text-xs hover:bg-slate-50"
+                          >
+                            {schedule.active ? "Отключить" : "Включить"}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleRecurringDelete(schedule.id)
+                            }
+                            className="rounded-lg border border-red-200 px-3 py-2 text-xs text-red-600 hover:bg-red-50"
+                          >
+                            Удалить
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+
+                {recurringSchedules.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={8}
+                      className="p-8 text-center text-slate-400"
+                    >
+                      Регулярных занятий пока нет.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {editingBooking !== null && (isTeacher || isAdmin) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-7 shadow-2xl shadow-slate-950/20">
             <h3 className="text-lg font-bold">
               {commentAction === "REJECTED"
@@ -1568,7 +2043,7 @@ export default function AdminView({
               <button
                 type="button"
                 onClick={() => setEditingBooking(null)}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 font-medium text-slate-700 transition-colors hover:bg-slate-50 text-sm"
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
               >
                 Отмена
               </button>
@@ -1576,7 +2051,7 @@ export default function AdminView({
               <button
                 type="button"
                 onClick={submitComment}
-                className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 shadow-md shadow-blue-600/20 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/25 px-4 py-2 text-sm text-white"
+                className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-sm text-white shadow-md shadow-blue-600/20 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/25"
               >
                 Подтвердить
               </button>

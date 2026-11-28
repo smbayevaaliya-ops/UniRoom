@@ -1,15 +1,9 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import {
-  useRole,
-  setRole,
-  useTeacherId,
-  setTeacherId,
-} from "@/lib/role-store";
-import { teachers } from "@/lib/data/teachers";
+import { useAuth } from "@/lib/auth-context";
 import type { UserRole } from "@/lib/types";
 
 const navigation = [
@@ -26,47 +20,38 @@ const roleNames: Record<UserRole, string> = {
   ADMIN: "Администратор",
 };
 
-function isUserRole(value: string): value is UserRole {
-  return (
-    value === "STUDENT" ||
-    value === "TEACHER" ||
-    value === "ADMIN"
-  );
-}
-
 export default function Sidebar() {
   const [isOpen, setIsOpen] = useState(false);
 
   const pathname = usePathname();
   const router = useRouter();
 
-  const storedRole = useRole();
-  const role: UserRole = isUserRole(storedRole)
-    ? storedRole
-    : "STUDENT";
+  const { user, profile, loading, signOut } = useAuth();
 
-  const teacherId = useTeacherId();
+  if (pathname === "/login" || pathname === "/register") {
+    return null;
+  }
 
-  const selectedTeacher = teachers.find(
-    (teacher) => teacher.id === teacherId,
-  );
-
-  const changeRole = (newRole: UserRole) => {
-    setRole(newRole);
-
-    if (newRole === "STUDENT" && pathname === "/admin") {
-      router.push("/");
-    }
-
-    setIsOpen(false);
-  };
+  const role = profile?.role ?? "STUDENT";
 
   const items = [
     ...navigation,
-    ...(role !== "STUDENT"
+    ...(role === "TEACHER" || role === "ADMIN"
       ? [{ name: "Админ-панель", href: "/admin", icon: "⌘" }]
       : []),
   ];
+
+  const displayName =
+    profile?.full_name || user?.email || "Пользователь";
+
+  const initial = displayName.charAt(0).toUpperCase();
+
+  async function handleSignOut() {
+    await signOut();
+    setIsOpen(false);
+    router.push("/login");
+    router.refresh();
+  }
 
   return (
     <>
@@ -182,95 +167,75 @@ export default function Sidebar() {
           <div className="mb-3 flex items-center gap-2 px-2">
             <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" />
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
-              Настройки пользователя
+              Аккаунт
             </p>
           </div>
 
           <div className="rounded-2xl border border-white/10 bg-white/[0.05] p-4">
-            <p className="mb-3 text-xs font-medium text-slate-400">
-              Текущая роль
-            </p>
+            {loading ? (
+              <p className="text-sm text-slate-400">
+                Загрузка аккаунта...
+              </p>
+            ) : user ? (
+              <>
+                <div className="flex items-center gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-300 to-blue-600 text-lg font-bold text-white">
+                    {initial}
+                  </div>
 
-            <select
-              value={role}
-              onChange={(event) => {
-                const value = event.target.value;
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-white">
+                      {displayName}
+                    </p>
 
-                if (isUserRole(value)) {
-                  changeRole(value);
-                }
-              }}
-              className="w-full cursor-pointer rounded-xl border border-white/10 bg-[#1b2944] px-3 py-3 text-sm font-medium text-white outline-none transition focus:border-blue-400"
-            >
-              <option value="STUDENT">Студент</option>
-              <option value="TEACHER">Преподаватель</option>
-              <option value="ADMIN">Администратор</option>
-            </select>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {roleNames[role]}
+                    </p>
+                  </div>
+                </div>
 
-            {role === "TEACHER" && (
-              <div className="mt-4">
-                <p className="mb-2 text-xs font-medium text-slate-400">
-                  Выберите преподавателя
+                <Link
+                  href="/profile"
+                  onClick={() => setIsOpen(false)}
+                  className="mt-4 block rounded-xl border border-white/10 px-3 py-2.5 text-center text-xs font-medium text-slate-300 transition hover:bg-white/[0.08] hover:text-white"
+                >
+                  Мой профиль
+                </Link>
+
+                <button
+                  onClick={handleSignOut}
+                  className="mt-2 w-full rounded-xl border border-red-400/20 px-3 py-2.5 text-xs font-medium text-red-300 transition hover:bg-red-500/10"
+                >
+                  Выйти из аккаунта
+                </button>
+              </>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-xs text-slate-400">
+                  Вы не вошли в аккаунт.
                 </p>
 
-                <select
-                  value={teacherId}
-                  onChange={(event) =>
-                    setTeacherId(event.target.value)
-                  }
-                  className="w-full cursor-pointer rounded-xl border border-white/10 bg-[#1b2944] px-3 py-3 text-sm text-white outline-none transition focus:border-blue-400"
+                <Link
+                  href="/login"
+                  onClick={() => setIsOpen(false)}
+                  className="block rounded-xl bg-blue-600 px-3 py-2.5 text-center text-xs font-semibold text-white transition hover:bg-blue-500"
                 >
-                  <option value="">Не выбран</option>
+                  Войти
+                </Link>
 
-                  {teachers.map((teacher) => (
-                    <option
-                      key={teacher.id}
-                      value={teacher.id}
-                    >
-                      {teacher.name}
-                    </option>
-                  ))}
-                </select>
+                <Link
+                  href="/register"
+                  onClick={() => setIsOpen(false)}
+                  className="block rounded-xl border border-white/10 px-3 py-2.5 text-center text-xs font-medium text-slate-300 transition hover:bg-white/[0.08]"
+                >
+                  Регистрация
+                </Link>
               </div>
             )}
           </div>
 
-          <Link
-            href="/profile"
-            onClick={() => setIsOpen(false)}
-            className={`mt-3 flex items-center gap-3 rounded-2xl border p-3 transition ${
-              pathname === "/profile"
-                ? "border-blue-400/30 bg-blue-500/15"
-                : "border-white/[0.06] bg-white/[0.04] hover:bg-white/[0.08]"
-            }`}
-          >
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-300 to-blue-600 text-lg font-bold text-white shadow-lg shadow-blue-950/30">
-              {role === "TEACHER"
-                ? selectedTeacher?.name.charAt(0) || "П"
-                : role === "ADMIN"
-                  ? "А"
-                  : "П"}
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-white">
-                {role === "TEACHER"
-                  ? selectedTeacher?.name || "Преподаватель"
-                  : role === "ADMIN"
-                    ? "Администратор"
-                    : "Пользователь"}
-              </p>
-
-              <p className="mt-1 text-xs text-slate-400">
-                {roleNames[role]}
-              </p>
-            </div>
-
-            <span className="text-lg text-slate-500">→</span>
-          </Link>
-
           <p className="mt-5 text-center text-[10px] tracking-wider text-slate-600">
-            UNIROOM © 2026
+            UNIROOM ©️ 2026
           </p>
         </div>
       </aside>

@@ -1,4 +1,8 @@
-import type { Booking, Lesson } from "@/lib/types";
+import type {
+  Booking,
+  Lesson,
+  RecurringSchedule,
+} from "@/lib/types";
 
 export type Occupation = {
   id: string;
@@ -63,6 +67,39 @@ export function buildOccupations(
     }));
 
   return [...fromLessons, ...fromBookings];
+}
+
+export function buildRecurringOccupations(
+  schedules: RecurringSchedule[],
+  date: string,
+): Occupation[] {
+  const [year, month, day] = date.split("-").map(Number);
+
+  // ISO: понедельник = 1, воскресенье = 7
+  const weekday = new Date(
+    Date.UTC(year, month - 1, day),
+  ).getUTCDay() || 7;
+
+  return schedules
+    .filter(
+      (item) =>
+        item.active &&
+        item.dayOfWeek === weekday &&
+        date >= item.validFrom &&
+        (!item.validUntil || date <= item.validUntil),
+    )
+    .map((item) => ({
+      id: `recurring-${item.id}`,
+      kind: "LESSON" as const,
+      room: item.classroomId,
+      roomId: item.classroomId,
+      date,
+      start: item.start,
+      end: item.end,
+      title: item.title,
+      group: "Регулярное занятие",
+      owner: item.teacherName || "—",
+    }));
 }
 
 export function findConflicts(

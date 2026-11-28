@@ -6,8 +6,36 @@ import { useBuildings, useOccupations, useRooms } from "@/lib/stores";
 import { useRole } from "@/lib/role-store";
 import { useToday } from "@/lib/use-today";
 
+function formatDate(value: Date) {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function moveToWeekday(value: Date, direction: number) {
+  const next = new Date(value);
+  next.setDate(next.getDate() + direction);
+
+  while (next.getDay() === 0 || next.getDay() === 6) {
+    next.setDate(next.getDate() + direction);
+  }
+
+  return next;
+}
+
+function getWeekdayDate(value: string) {
+  const date = new Date(`${value}T12:00:00`);
+
+  if (date.getDay() === 6 || date.getDay() === 0) {
+    return formatDate(moveToWeekday(date, 1));
+  }
+
+  return value;
+}
+
 export default function ScheduleView() {
-  const occupations = useOccupations();
   const rooms = useRooms();
   const buildings = useBuildings();
   const role = useRole();
@@ -17,19 +45,16 @@ export default function ScheduleView() {
   const [buildingFilter, setBuildingFilter] = useState("all");
   const [roomFilter, setRoomFilter] = useState("all");
 
-  const date = selectedDate || today;
+  const date = selectedDate || (today ? getWeekdayDate(today) : "");
+  const occupations = useOccupations(date);
 
   function changeDate(days: number) {
     if (!date) return;
 
-    const next = new Date(`${date}T12:00:00`);
-    next.setDate(next.getDate() + days);
+    const current = new Date(`${date}T12:00:00`);
+    const next = moveToWeekday(current, days);
 
-    const year = next.getFullYear();
-    const month = String(next.getMonth() + 1).padStart(2, "0");
-    const day = String(next.getDate()).padStart(2, "0");
-
-    setSelectedDate(`${year}-${month}-${day}`);
+    setSelectedDate(formatDate(next));
   }
 
   const filteredRooms = useMemo(
@@ -130,6 +155,10 @@ export default function ScheduleView() {
               Следите за занятостью помещений, занятиями и бронированиями
               в удобном календарном представлении.
             </p>
+
+            <p className="mt-3 text-xs font-medium text-blue-200">
+              Рабочие дни: понедельник — пятница
+            </p>
           </div>
 
           <button
@@ -206,7 +235,7 @@ export default function ScheduleView() {
               Параметры расписания
             </h2>
             <p className="text-xs text-slate-400">
-              Выберите дату и нужные помещения
+              Выберите рабочий день и нужные помещения
             </p>
           </div>
         </div>
@@ -216,12 +245,13 @@ export default function ScheduleView() {
             <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500">
               Дата
             </label>
+
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => changeDate(-1)}
                 className="flex h-12 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-lg text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-                aria-label="Предыдущий день"
+                aria-label="Предыдущий рабочий день"
               >
                 ←
               </button>
@@ -229,7 +259,12 @@ export default function ScheduleView() {
               <input
                 type="date"
                 value={date}
-                onChange={(event) => setSelectedDate(event.target.value)}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (!value) return;
+
+                  setSelectedDate(getWeekdayDate(value));
+                }}
                 className="h-12 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-medium text-slate-700 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
               />
 
@@ -237,11 +272,15 @@ export default function ScheduleView() {
                 type="button"
                 onClick={() => changeDate(1)}
                 className="flex h-12 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-lg text-slate-600 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
-                aria-label="Следующий день"
+                aria-label="Следующий рабочий день"
               >
                 →
               </button>
             </div>
+
+            <p className="mt-2 text-xs text-slate-400">
+              Выходные дни пропускаются автоматически
+            </p>
           </div>
 
           <div>

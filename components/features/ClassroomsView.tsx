@@ -1,16 +1,16 @@
-"use client";
+﻿"use client";
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
 
-import { useBuildings, useOccupations, useRooms } from "@/lib/stores";
+import { useOccupations } from "@/lib/stores";
 import { useRole } from "@/lib/role-store";
 import { getRoomDay } from "@/lib/availability";
 import { useToday } from "@/lib/use-today";
+import { useSupabaseCatalog } from "@/lib/use-supabase-catalog";
 
 export default function ClassroomsView() {
-  const rooms = useRooms();
-  const buildings = useBuildings();
+  const { rooms, buildings, loading, error } = useSupabaseCatalog();
   const occupations = useOccupations();
   const role = useRole();
   const today = useToday();
@@ -26,9 +26,7 @@ export default function ClassroomsView() {
     const selectedBuildings =
       buildingFilter === "all"
         ? buildings
-        : buildings.filter(
-            (building) => building.id === buildingFilter,
-          );
+        : buildings.filter((building) => building.id === buildingFilter);
 
     return Array.from(
       new Set(
@@ -107,6 +105,18 @@ export default function ClassroomsView() {
   const inputClass =
     "w-full rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-500/10";
 
+  if (loading) {
+    return <main className="p-10 text-center">Загрузка аудиторий...</main>;
+  }
+
+  if (error) {
+    return (
+      <main className="p-10 text-center text-red-600">
+        Ошибка загрузки: {error}
+      </main>
+    );
+  }
+
   return (
     <div className="space-y-9 pb-12">
       <section className="relative overflow-hidden rounded-[2rem] bg-[#101a32] px-7 py-10 text-white shadow-xl shadow-slate-900/10 sm:px-10 sm:py-12">
@@ -116,7 +126,7 @@ export default function ClassroomsView() {
         <div className="relative">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-300/20 bg-blue-400/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-blue-200">
             <span className="h-2 w-2 rounded-full bg-cyan-300" />
-            University spaces
+            Пространства университета
           </div>
 
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
@@ -125,9 +135,8 @@ export default function ClassroomsView() {
           </h1>
 
           <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">
-            Исследуйте университетские пространства, проверяйте
-            доступность помещений и выбирайте подходящую аудиторию
-            для своих занятий.
+            Исследуйте университетские пространства, проверяйте доступность
+            помещений и выбирайте подходящую аудиторию для своих занятий.
           </p>
 
           <div className="mt-7 flex flex-wrap items-center gap-3 text-xs text-slate-300">
@@ -217,7 +226,7 @@ export default function ClassroomsView() {
       <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
         <div className="mb-5 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-lg text-blue-600">
-            ⚙
+            ⚙️
           </div>
           <div>
             <h2 className="font-bold text-slate-900">
@@ -314,9 +323,7 @@ export default function ClassroomsView() {
 
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {filteredRooms.map((room) => {
-            const roomDay =
-              roomOccupations.get(room.id) ?? [];
-
+            const roomDay = roomOccupations.get(room.id) ?? [];
             const hasOccupations = roomDay.length > 0;
 
             const statusClass = !room.active
@@ -422,7 +429,14 @@ export default function ClassroomsView() {
                         Расписание на день
                       </p>
 
-                      {roomDay.map((item: { id: string; start: string; end: string; title: string; group: string; owner: string }) => (
+                      {roomDay.map((item: {
+                        id: string;
+                        start: string;
+                        end: string;
+                        title: string;
+                        group: string;
+                        owner: string;
+                      }) => (
                         <div
                           key={item.id}
                           className="mb-2 rounded-xl border border-blue-100 bg-blue-50/60 p-3 text-sm"
@@ -461,7 +475,7 @@ export default function ClassroomsView() {
                     tabIndex={room.active ? 0 : -1}
                   >
                     {room.active
-                      ? "Забронировать аудиторию  →"
+                      ? "Забронировать аудиторию →"
                       : "Аудитория недоступна"}
                   </Link>
                 </div>
