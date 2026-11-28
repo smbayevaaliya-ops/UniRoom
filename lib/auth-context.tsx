@@ -28,6 +28,7 @@ type AuthContextType = {
   loading: boolean;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  updateProfile: (fullName: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -229,6 +230,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [supabase, loadProfile]);
 
+  const updateProfile = useCallback(
+    async (fullName: string) => {
+      if (!user) {
+        throw new Error("Пользователь не авторизован");
+      }
+
+      const trimmedName = fullName.trim();
+
+      if (!trimmedName) {
+        throw new Error("Введите имя и фамилию");
+      }
+
+      const { error } = await supabase
+        .from("profiles")
+        .update({ full_name: trimmedName })
+        .eq("id", user.id);
+
+      if (error) {
+        console.error("Ошибка сохранения профиля:", error);
+        throw error;
+      }
+
+      setProfile((currentProfile) =>
+        currentProfile
+          ? { ...currentProfile, full_name: trimmedName }
+          : currentProfile,
+      );
+    },
+    [supabase, user],
+  );
+
   async function signOut() {
     setLoading(true);
 
@@ -261,6 +293,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         signOut,
         refreshProfile,
+        updateProfile,
       }}
     >
       {children}

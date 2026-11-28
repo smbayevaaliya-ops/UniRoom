@@ -732,7 +732,7 @@ export default function AdminView({
   );
 
   return (
-    <div className="space-y-8">
+    <div className={["requests", "rooms", "buildings"].includes(activeTab) ? "mx-auto w-full max-w-7xl space-y-8" : "space-y-8"}>
       {standalone && (
         <Link
           href="/admin"
@@ -880,15 +880,15 @@ export default function AdminView({
       )}
 
       {activeTab === "requests" && (
-        <div className="space-y-4">
-          <div className="grid gap-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div className="w-full space-y-6">
+          <div className="grid gap-5 rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 p-6 shadow-sm sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
 
   <label className="text-sm">
     Статус заявки
     <select
       value={filter}
       onChange={(event) => setFilter(event.target.value as "ALL" | BookingStatus)}
-      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700 shadow-sm"
+      className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
     >
       <option value="ALL">Все статусы</option>
       <option value="PENDING">На рассмотрении</option>
@@ -905,7 +905,7 @@ export default function AdminView({
       type="date"
       value={selectedDate}
       onChange={(event) => setSelectedDate(event.target.value)}
-      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700"
+      className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
     />
   </label>
 
@@ -971,7 +971,7 @@ export default function AdminView({
     </select>
   </label>
 
-  <div className="flex items-center justify-between sm:col-span-2 lg:col-span-4">
+  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 sm:col-span-2 lg:col-span-3 xl:col-span-5">
     <p className="text-xs text-slate-500">
       Найдено заявок: {filteredBookings.length}
     </p>
@@ -984,14 +984,14 @@ export default function AdminView({
         setSelectedRoomIds([]);
         setSortBy("newest");
       }}
-      className="text-sm font-medium text-blue-600 hover:underline"
+      className="rounded-lg px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50"
     >
       Сбросить фильтры
     </button>
   </div>
-</div><div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50/80 text-slate-500">
+</div><div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <table className="w-full min-w-[980px] text-left text-sm">
+              <thead className="bg-slate-900 text-xs uppercase tracking-wider text-white">
                 <tr>
                   <th className="p-4">Заявитель</th>
                   <th className="p-4">Аудитория</th>
@@ -1015,9 +1015,9 @@ export default function AdminView({
                   return (
                     <tr
                       key={item.id}
-                      className="border-t border-slate-100 transition-colors hover:bg-slate-50/70"
+                      className="border-t border-slate-100 transition-colors duration-150 hover:bg-blue-50/70"
                     >
-                      <td className="p-4 font-medium">
+                      <td className="p-4 font-semibold text-slate-900">
                         {item.requester}
                       </td>
 
@@ -1033,16 +1033,26 @@ export default function AdminView({
                         </p>
                       </td>
 
-                      <td className="p-4">
+                      <td className="whitespace-nowrap p-4 font-medium text-slate-700">
                         {item.date}
                         <br />
                         {item.start}–{item.end}
                       </td>
 
-                      <td className="p-4">{item.purpose}</td>
+                      <td className="max-w-xs p-4 text-slate-600">{item.purpose}</td>
 
                       <td className="p-4">
-                        <span className="font-medium">
+                        <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
+                          item.status === "APPROVED"
+                            ? "bg-green-100 text-green-700"
+                            : item.status === "REJECTED"
+                              ? "bg-red-100 text-red-700"
+                              : item.status === "REVISION"
+                                ? "bg-amber-100 text-amber-700"
+                                : item.status === "CANCELLED"
+                                  ? "bg-slate-100 text-slate-600"
+                                  : "bg-blue-100 text-blue-700"
+                        }`}>
                           {BOOKING_STATUS_META[item.status].label}
                         </span>
 
@@ -1061,7 +1071,7 @@ export default function AdminView({
                               onClick={() =>
                                 changeStatus(item.id, "APPROVED")
                               }
-                              className="rounded-lg bg-green-600 px-3 py-2 text-xs text-white"
+                              className="rounded-lg bg-green-600 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-green-700"
                             >
                               Одобрить
                             </button>
@@ -1071,7 +1081,7 @@ export default function AdminView({
                               onClick={() =>
                                 openComment(item.id, "REVISION")
                               }
-                              className="rounded-lg bg-amber-500 px-3 py-2 text-xs text-white"
+                              className="rounded-lg bg-amber-500 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-amber-600"
                             >
                               На доработку
                             </button>
@@ -1081,7 +1091,7 @@ export default function AdminView({
                               onClick={() =>
                                 openComment(item.id, "REJECTED")
                               }
-                              className="rounded-lg bg-red-600 px-3 py-2 text-xs text-white"
+                              className="rounded-lg bg-red-600 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-red-700"
                             >
                               Отклонить
                             </button>
@@ -1116,7 +1126,7 @@ export default function AdminView({
                             onChange={(event) =>
                               updateBookingTeacher(item.id, event.target.value)
                             }
-                            className="w-full min-w-36 rounded-lg border border-slate-300 bg-white px-2 py-2 text-xs"
+                            className="w-full min-w-36 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
                           >
                             <option value="">Не назначен</option>
                             {teachers.map((teacher) => (
@@ -1154,14 +1164,14 @@ export default function AdminView({
       )}
 
       {isAdmin && activeTab === "rooms" && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 p-5 shadow-sm">
             <select
               value={selectedBuilding}
               onChange={(event) =>
                 setSelectedBuilding(event.target.value)
               }
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700 shadow-sm transition-colors hover:border-blue-300"
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
             >
               <option value="all">Все корпуса</option>
 
@@ -1185,7 +1195,7 @@ export default function AdminView({
           {showRoomForm && (
             <form
               onSubmit={saveRoom}
-              className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_4px_24px_rgba(15,23,42,0.04)]"
+              className="space-y-5 rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 p-6 shadow-sm"
             >
               <h3 className="text-lg font-bold">
                 {editingRoomId
@@ -1207,7 +1217,7 @@ export default function AdminView({
                         number: event.target.value,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10 disabled:bg-slate-100"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10 disabled:bg-slate-100"
                   />
                 </label>
 
@@ -1223,7 +1233,7 @@ export default function AdminView({
                         name: event.target.value,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
 
@@ -1240,7 +1250,7 @@ export default function AdminView({
                         floor: "1",
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10 disabled:bg-slate-100"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10 disabled:bg-slate-100"
                   >
                     {buildings.map((building) => (
                       <option key={building.id} value={building.id}>
@@ -1261,7 +1271,7 @@ export default function AdminView({
                         floor: event.target.value,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   >
                     {Array.from(
                       {
@@ -1294,7 +1304,7 @@ export default function AdminView({
                         capacity: event.target.value,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
 
@@ -1310,7 +1320,7 @@ export default function AdminView({
                         type: event.target.value,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
 
@@ -1328,7 +1338,7 @@ export default function AdminView({
                         computerCount: event.target.value,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
 
@@ -1344,7 +1354,7 @@ export default function AdminView({
                       })
                     }
                     placeholder="Проектор, Доска, Компьютеры"
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
 
                   <span className="mt-1 block text-xs text-slate-500">
@@ -1387,7 +1397,7 @@ export default function AdminView({
             {visibleRooms.map((room) => (
               <div
                 key={room.id}
-                className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_4px_24px_rgba(15,23,42,0.04)]"
+                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:border-blue-200 hover:shadow-md"
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-lg font-bold">
@@ -1395,7 +1405,7 @@ export default function AdminView({
                   </h3>
 
                   <span
-                    className={`rounded-full px-3 py-1 text-xs ${
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset ring-current/10 ${
                       room.active
                         ? "bg-green-100 text-green-700"
                         : "bg-red-100 text-red-700"
@@ -1425,7 +1435,7 @@ export default function AdminView({
                   <button
                     type="button"
                     onClick={() => openEditRoomForm(room)}
-                    className="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50"
+                    className="rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-100"
                   >
                     Изменить
                   </button>
@@ -1433,7 +1443,7 @@ export default function AdminView({
                   <button
                     type="button"
                     onClick={() => handleToggleRoom(room.id)}
-                    className="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50"
+                    className="rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-100"
                   >
                     {room.active ? "Отключить" : "Включить"}
                   </button>
@@ -1441,7 +1451,7 @@ export default function AdminView({
                   <button
                     type="button"
                     onClick={() => handleDeleteRoom(room)}
-                    className="rounded-xl border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+                    className="rounded-xl border border-red-200 bg-red-50/70 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-100"
                   >
                     Удалить
                   </button>
@@ -1459,8 +1469,8 @@ export default function AdminView({
       )}
 
       {isAdmin && activeTab === "buildings" && (
-        <div className="space-y-4">
-          <div className="flex justify-end">
+        <div className="space-y-6">
+          <div className="flex justify-end rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 p-5 shadow-sm">
             <button
               type="button"
               onClick={openNewBuildingForm}
@@ -1473,7 +1483,7 @@ export default function AdminView({
           {showBuildingForm && (
             <form
               onSubmit={saveBuilding}
-              className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_4px_24px_rgba(15,23,42,0.04)]"
+              className="space-y-5 rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 p-6 shadow-sm"
             >
               <h3 className="text-lg font-bold">
                 {editingBuildingId
@@ -1494,7 +1504,7 @@ export default function AdminView({
                         name: event.target.value,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
 
@@ -1512,7 +1522,7 @@ export default function AdminView({
                         floors: event.target.value,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
 
@@ -1527,7 +1537,7 @@ export default function AdminView({
                         address: event.target.value,
                       })
                     }
-                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
               </div>
@@ -1590,7 +1600,7 @@ export default function AdminView({
               return (
                 <div
                   key={building.id}
-                  className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-[0_4px_24px_rgba(15,23,42,0.04)]"
+                  className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:border-blue-200 hover:shadow-md"
                 >
                   <h3 className="text-xl font-bold">
                     {building.name}
@@ -1601,14 +1611,14 @@ export default function AdminView({
                   </p>
 
                   <div className="mt-4 grid grid-cols-2 gap-3">
-                    <div className="rounded-xl bg-slate-50 p-3">
+                    <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
                       <p className="text-xs text-slate-500">Этажи</p>
                       <p className="mt-1 text-xl font-bold">
                         {building.floors}
                       </p>
                     </div>
 
-                    <div className="rounded-xl bg-slate-50 p-3">
+                    <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
                       <p className="text-xs text-slate-500">
                         Аудитории
                       </p>
@@ -1617,14 +1627,14 @@ export default function AdminView({
                       </p>
                     </div>
 
-                    <div className="rounded-xl bg-slate-50 p-3">
+                    <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
                       <p className="text-xs text-slate-500">Активные</p>
                       <p className="mt-1 text-xl font-bold">
                         {activeBuildingRooms.length}
                       </p>
                     </div>
 
-                    <div className="rounded-xl bg-slate-50 p-3">
+                    <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
                       <p className="text-xs text-slate-500">
                         Вместимость
                       </p>
@@ -1633,7 +1643,7 @@ export default function AdminView({
                       </p>
                     </div>
 
-                    <div className="rounded-xl bg-slate-50 p-3">
+                    <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
                       <p className="text-xs text-slate-500">
                         Компьютеры
                       </p>
@@ -1642,7 +1652,7 @@ export default function AdminView({
                       </p>
                     </div>
 
-                    <div className="rounded-xl bg-slate-50 p-3">
+                    <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
                       <p className="text-xs text-slate-500">
                         Заняты сегодня
                       </p>
@@ -1656,7 +1666,7 @@ export default function AdminView({
                     <button
                       type="button"
                       onClick={() => openEditBuildingForm(building)}
-                      className="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50"
+                      className="rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-100"
                     >
                       Изменить
                     </button>
@@ -1664,7 +1674,7 @@ export default function AdminView({
                     <button
                       type="button"
                       onClick={() => handleDeleteBuilding(building)}
-                      className="rounded-xl border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
+                      className="rounded-xl border border-red-200 bg-red-50/70 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-100"
                     >
                       Удалить
                     </button>

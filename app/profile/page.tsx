@@ -1,5 +1,6 @@
-﻿"use client";
+"use client";
 
+import { useEffect, useState } from "react";
 import { PageContainer, PageHeader } from "@/components/ui/PageHeader";
 import { Card } from "@/components/ui/Card";
 import { useAuth } from "@/lib/auth-context";
@@ -12,7 +13,20 @@ const roleNames: Record<UserRole, string> = {
 };
 
 export default function ProfilePage() {
-  const { user, profile, loading } = useAuth();
+  const { user, profile, loading, updateProfile } = useAuth();
+
+  const [editing, setEditing] = useState(false);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    const parts = (profile?.full_name || "").trim().split(/\s+/);
+    setFirstName(parts[0] || "");
+    setLastName(parts.slice(1).join(" "));
+  }, [profile?.full_name]);
 
   if (loading) {
     return (
@@ -27,8 +41,7 @@ export default function ProfilePage() {
 
   const role = profile?.role ?? "STUDENT";
   const roleName = roleNames[role];
-  const displayName =
-    profile?.full_name || user?.email || "Пользователь";
+  const displayName = profile?.full_name || user?.email || "Пользователь";
 
   const initials = displayName
     .split(" ")
@@ -37,6 +50,40 @@ export default function ProfilePage() {
     .slice(0, 2)
     .join("")
     .toUpperCase();
+
+  async function handleSave() {
+    if (!firstName.trim() || !lastName.trim()) {
+      setError("Заполните имя и фамилию.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      await updateProfile(`${firstName.trim()} ${lastName.trim()}`);
+      setEditing(false);
+      setSuccess("Профиль успешно обновлён.");
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Не удалось сохранить изменения.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleCancel() {
+    const parts = (profile?.full_name || "").trim().split(/\s+/);
+    setFirstName(parts[0] || "");
+    setLastName(parts.slice(1).join(" "));
+    setEditing(false);
+    setError("");
+    setSuccess("");
+  }
 
   return (
     <PageContainer>
@@ -66,93 +113,166 @@ export default function ProfilePage() {
                   {displayName}
                 </h2>
 
-                <p className="mt-1 text-sm text-blue-100/75">
-                  {roleName}
-                </p>
+                <p className="mt-1 text-sm text-blue-100/75">{roleName}</p>
               </div>
             </div>
           </div>
 
           <div className="p-6 sm:p-8">
-            <div className="mb-6">
-              <h3 className="text-lg font-bold text-slate-900">
-                Информация об аккаунте
-              </h3>
-              <p className="mt-1 text-sm text-slate-500">
-                Основные данные вашего профиля.
-              </p>
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  Информация об аккаунте
+                </h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  Основные данные вашего профиля.
+                </p>
+              </div>
+
+              {!editing && (
+                <button
+                  onClick={() => {
+                    setEditing(true);
+                    setError("");
+                    setSuccess("");
+                  }}
+                  className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-700"
+                >
+                  Редактировать
+                </button>
+              )}
             </div>
 
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+            {success && (
+              <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">
+                {success}
+              </div>
+            )}
+
+            {error && (
+              <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                {error}
+              </div>
+            )}
+
+            {editing ? (
+              <div className="space-y-4">
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                  <label className="mb-2 block text-sm font-medium text-slate-700">
                     Имя
-                  </p>
-                  <p className="mt-1 font-semibold text-slate-900">
-                    {profile?.full_name || "Не указано"}
-                  </p>
+                  </label>
+                  <input
+                    type="text"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="Введите имя"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  />
                 </div>
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
-                  <span className="text-lg">👤</span>
-                </div>
-              </div>
 
-              <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
-                <div className="min-w-0">
-                  <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                    Электронная почта
-                  </p>
-                  <p className="mt-1 truncate font-semibold text-slate-900">
-                    {user?.email || "Не указана"}
-                  </p>
-                </div>
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
-                  <span className="text-lg">✉</span>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
                 <div>
-                  <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                    Роль аккаунта
-                  </p>
-                  <p className="mt-1 font-semibold text-slate-900">
-                    {roleName}
-                  </p>
+                  <label className="mb-2 block text-sm font-medium text-slate-700">
+                    Фамилия
+                  </label>
+                  <input
+                    type="text"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="Введите фамилию"
+                    className="w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  />
                 </div>
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
-                  <span className="text-lg">♙</span>
+
+                <div className="flex flex-wrap gap-3 pt-2">
+                  <button
+                    onClick={handleSave}
+                    disabled={saving}
+                    className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {saving ? "Сохранение..." : "Сохранить"}
+                  </button>
+
+                  <button
+                    onClick={handleCancel}
+                    disabled={saving}
+                    className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    Отмена
+                  </button>
                 </div>
               </div>
-
-              {role === "TEACHER" && (
+            ) : (
+              <div className="space-y-4">
                 <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
                   <div>
                     <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
-                      ID преподавателя
+                      Имя и фамилия
                     </p>
                     <p className="mt-1 font-semibold text-slate-900">
-                      {profile?.teacher_id || "Не привязан"}
+                      {profile?.full_name || "Не указано"}
                     </p>
                   </div>
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
-                    <span className="text-lg">▤</span>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+                    <span className="text-lg">👤</span>
                   </div>
                 </div>
-              )}
 
-              {role === "STUDENT" && (
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-                  <p className="font-semibold text-emerald-900">
-                    Аккаунт студента активен
-                  </p>
-                  <p className="mt-1 text-sm leading-5 text-emerald-800">
-                    Вы можете просматривать аудитории, расписание и отправлять заявки на бронирование.
-                  </p>
+                <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                      Электронная почта
+                    </p>
+                    <p className="mt-1 truncate font-semibold text-slate-900">
+                      {user?.email || "Не указана"}
+                    </p>
+                  </div>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                    <span className="text-lg">✉</span>
+                  </div>
                 </div>
-              )}
-            </div>
+
+                <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                  <div>
+                    <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                      Роль аккаунта
+                    </p>
+                    <p className="mt-1 font-semibold text-slate-900">
+                      {roleName}
+                    </p>
+                  </div>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-100 text-blue-700">
+                    <span className="text-lg">♙</span>
+                  </div>
+                </div>
+
+                {role === "TEACHER" && (
+                  <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
+                    <div>
+                      <p className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                        ID преподавателя
+                      </p>
+                      <p className="mt-1 font-semibold text-slate-900">
+                        {profile?.teacher_id || "Не привязан"}
+                      </p>
+                    </div>
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
+                      <span className="text-lg">▤</span>
+                    </div>
+                  </div>
+                )}
+
+                {role === "STUDENT" && (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                    <p className="font-semibold text-emerald-900">
+                      Аккаунт студента активен
+                    </p>
+                    <p className="mt-1 text-sm leading-5 text-emerald-800">
+                      Вы можете просматривать аудитории, расписание и отправлять заявки на бронирование.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </Card>
 
