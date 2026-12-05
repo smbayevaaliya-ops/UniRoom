@@ -118,112 +118,27 @@ export default function ClassroomsView() {
   }
 
   return (
-    <div className="space-y-9 pb-12">
-      <section className="relative overflow-hidden rounded-[2rem] bg-[#101a32] px-7 py-10 text-white shadow-xl shadow-slate-900/10 sm:px-10 sm:py-12">
-        <div className="pointer-events-none absolute -right-20 -top-32 h-80 w-80 rounded-full bg-blue-500/20 blur-[90px]" />
-        <div className="pointer-events-none absolute -bottom-40 right-1/3 h-72 w-72 rounded-full bg-cyan-400/10 blur-[90px]" />
+    <div className="space-y-6 pb-12">
 
-        <div className="relative">
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-blue-300/20 bg-blue-400/10 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-blue-200">
-            <span className="h-2 w-2 rounded-full bg-cyan-300" />
-            Пространства университета
-          </div>
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">
+          Пространства университета
+        </p>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
+          Аудитории университета
+        </h1>
+        <p className="mt-2 text-sm text-slate-500">
+          Найдите свободное помещение и забронируйте подходящую аудиторию.
+        </p>
+      </div>
+      <div className="rounded-2xl border border-blue-100 bg-blue-50 px-5 py-3">
+        <p className="text-xs font-medium text-blue-600">Найдено аудиторий</p>
+        <p className="mt-1 text-2xl font-bold text-blue-900">{totalCount}</p>
+      </div>
+    </div>
 
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
-            Аудитории
-            <span className="text-blue-300"> университета.</span>
-          </h1>
-
-          <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300 sm:text-base">
-            Исследуйте университетские пространства, проверяйте доступность
-            помещений и выбирайте подходящую аудиторию для своих занятий.
-          </p>
-
-          <div className="mt-7 flex flex-wrap items-center gap-3 text-xs text-slate-300">
-            <span className="rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2">
-              Поиск помещений
-            </span>
-            <span className="rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2">
-              Проверка занятости
-            </span>
-            <span className="rounded-lg border border-white/10 bg-white/[0.06] px-3 py-2">
-              Онлайн-бронирование
-            </span>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">
-              Обзор помещений
-            </p>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
-              Состояние аудиторий
-            </h2>
-          </div>
-
-          <p className="text-xs text-slate-500">
-            На выбранную дату
-          </p>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-500">
-                Всего аудиторий
-              </p>
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-xl text-blue-600">
-                ▦
-              </span>
-            </div>
-            <p className="mt-5 text-4xl font-bold tracking-tight text-slate-900">
-              {totalCount}
-            </p>
-            <p className="mt-2 text-xs text-slate-400">
-              Найдено по текущим фильтрам
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-500">
-                Есть занятия за день
-              </p>
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-xl text-amber-600">
-                ◷
-              </span>
-            </div>
-            <p className="mt-5 text-4xl font-bold tracking-tight text-amber-600">
-              {occupiedCount}
-            </p>
-            <p className="mt-2 text-xs text-slate-400">
-              Заняты хотя бы на один период
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium text-slate-500">
-                Свободны весь день
-              </p>
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-xl text-emerald-600">
-                ✓
-              </span>
-            </div>
-            <p className="mt-5 text-4xl font-bold tracking-tight text-emerald-600">
-              {freeCount}
-            </p>
-            <p className="mt-2 text-xs text-slate-400">
-              Доступны для бронирования
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+<section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
         <div className="mb-5 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-lg text-blue-600">
             ⚙️
@@ -304,8 +219,7 @@ export default function ClassroomsView() {
           </div>
         </div>
       </section>
-
-      <section>
+<section>
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">
@@ -497,6 +411,75 @@ export default function ClassroomsView() {
             </p>
           </div>
         )}
+      </section>
+<section>
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-blue-600">
+              Обзор помещений
+            </p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-900">
+              Состояние аудиторий
+            </h2>
+          </div>
+
+          <p className="text-xs text-slate-500">
+            На выбранную дату
+          </p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-slate-500">
+                Всего аудиторий
+              </p>
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-xl text-blue-600">
+                ▦
+              </span>
+            </div>
+            <p className="mt-5 text-4xl font-bold tracking-tight text-slate-900">
+              {totalCount}
+            </p>
+            <p className="mt-2 text-xs text-slate-400">
+              Найдено по текущим фильтрам
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-slate-500">
+                Есть занятия за день
+              </p>
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-50 text-xl text-amber-600">
+                ◷
+              </span>
+            </div>
+            <p className="mt-5 text-4xl font-bold tracking-tight text-amber-600">
+              {occupiedCount}
+            </p>
+            <p className="mt-2 text-xs text-slate-400">
+              Заняты хотя бы на один период
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium text-slate-500">
+                Свободны весь день
+              </p>
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-xl text-emerald-600">
+                ✓
+              </span>
+            </div>
+            <p className="mt-5 text-4xl font-bold tracking-tight text-emerald-600">
+              {freeCount}
+            </p>
+            <p className="mt-2 text-xs text-slate-400">
+              Доступны для бронирования
+            </p>
+          </div>
+        </div>
       </section>
     </div>
   );

@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { Tone } from "@/lib/types";
 
@@ -18,10 +21,23 @@ export function Alert({
   title?: string;
   children?: ReactNode;
 }) {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setVisible(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   return (
     <div
       role={tone === "danger" ? "alert" : "status"}
-      className={`rounded-lg border px-4 py-3 text-sm ${tones[tone]}`}
+      className={`rounded-xl border px-4 py-3 text-sm shadow-sm transition-all duration-300 ease-out ${
+        tones[tone]
+      } ${
+        visible
+          ? "translate-y-0 opacity-100"
+          : "-translate-y-2 opacity-0"
+      }`}
     >
       {title && <p className="font-semibold">{title}</p>}
       {children && <div className={title ? "mt-1" : ""}>{children}</div>}

@@ -175,6 +175,20 @@ export default function AdminView({
     "newest" | "requester" | "room" | "date" | "purpose" | "status"
   >("newest");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
+  const [notice, setNotice] = useState<{
+    tone: "success" | "danger";
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!notice) return;
+
+    const timer = window.setTimeout(() => {
+      setNotice(null);
+    }, 3500);
+
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   const toggleBookingSort = (
     key: "requester" | "room" | "date" | "purpose" | "status",
@@ -552,22 +566,25 @@ export default function AdminView({
     message?: string,
   ) {
     if (!canManageBooking(id)) {
-      alert("У вас нет прав для изменения этой заявки.");
+      setNotice({ tone: "danger", message: "У вас нет прав для изменения этой заявки." });
       return false;
     }
 
     const result = await updateBookingStatus(id, status, message);
 
     if (!result.ok) {
-      alert(
-        result.conflicts.length > 0
-          ? "Нельзя одобрить заявку: время пересекается с другим занятием или бронированием."
-          : result.message || "Не удалось изменить статус заявки.",
-      );
+      setNotice({
+        tone: "danger",
+        message:
+          result.conflicts.length > 0
+            ? "Нельзя одобрить заявку: время пересекается с другим занятием или бронированием."
+            : result.message || "Не удалось изменить статус заявки.",
+      });
 
       return false;
     }
 
+    setNotice({ tone: "success", message: "Статус заявки успешно изменён." });
     return true;
   }
 
@@ -584,7 +601,7 @@ export default function AdminView({
 
   async function submitComment() {
     if (!comment.trim()) {
-      alert("Напишите комментарий.");
+      setNotice({ tone: "danger", message: "Напишите комментарий." });
       return;
     }
 
@@ -751,7 +768,9 @@ export default function AdminView({
     const result = await deleteRoom(room.id);
 
     if (!result.ok) {
-      alert(result.message || "Не удалось удалить аудиторию.");
+      setNotice({ tone: "danger", message: result.message || "Не удалось удалить аудиторию." });
+    } else {
+      setNotice({ tone: "success", message: "Аудитория успешно удалена." });
     }
   }
 
@@ -831,7 +850,9 @@ export default function AdminView({
     const result = await deleteBuilding(building.id);
 
     if (!result.ok) {
-      alert(result.message || "Не удалось удалить корпус.");
+      setNotice({ tone: "danger", message: result.message || "Не удалось удалить корпус." });
+    } else {
+      setNotice({ tone: "success", message: "Корпус успешно удалён." });
     }
   }
 
@@ -849,6 +870,30 @@ export default function AdminView({
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-8">
+      {notice && (
+        <div
+          role={notice.tone === "danger" ? "alert" : "status"}
+          className={`flex items-center gap-3 rounded-2xl border px-5 py-4 text-sm font-medium shadow-sm animate-in fade-in slide-in-from-top-2 duration-300 ${
+            notice.tone === "success"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
+          }`}
+        >
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/70 text-lg">
+            {notice.tone === "success" ? "✓" : "!"}
+          </span>
+          <span className="flex-1">{notice.message}</span>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            aria-label="Закрыть уведомление"
+            className="rounded-lg px-2 py-1 text-lg opacity-60 transition hover:bg-black/5 hover:opacity-100"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       {standalone && (
         <Link
           href="/admin"

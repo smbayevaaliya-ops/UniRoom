@@ -293,7 +293,7 @@ export default function ScheduleView() {
     if (calendarMode === "day") return formatLongDate(date);
 
     const dates = getWeekDates(selected);
-    return `${formatDay(dates[0])} — ${formatDay(dates[4])}`;
+    return `${formatDay(dates[0]).toLowerCase()} — ${formatDay(dates[4]).toLowerCase()}`;
   }
 
   const sortedList = useMemo(() => {
@@ -452,114 +452,6 @@ export default function ScheduleView() {
             className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#17264a] shadow-lg transition hover:-translate-y-0.5 hover:bg-blue-50"
           >
             ↻ Сегодня
-          </button>
-        </div>
-      </section>
-
-      <section className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-          <p className="text-sm font-medium text-slate-500">Всего событий</p>
-          <p className="mt-3 text-3xl font-bold text-slate-900">
-            {filteredOccupations.length}
-          </p>
-          <p className="mt-1 text-xs text-slate-400">За выбранный период</p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-          <p className="text-sm font-medium text-slate-500">Учебные занятия</p>
-          <p className="mt-3 text-3xl font-bold text-slate-900">
-            {lessonCount}
-          </p>
-          <p className="mt-1 text-xs text-slate-400">Занятость по расписанию</p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-          <p className="text-sm font-medium text-slate-500">Бронирования</p>
-          <p className="mt-3 text-3xl font-bold text-slate-900">
-            {bookingCount}
-          </p>
-          <p className="mt-1 text-xs text-slate-400">Подтверждённые события</p>
-        </div>
-      </section>
-
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
-        <div className="mb-5">
-          <h2 className="font-semibold text-slate-900">Параметры расписания</h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Выберите дату и нужные помещения
-          </p>
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-3">
-          <div>
-            <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Дата
-            </label>
-            <input
-              type="date"
-              value={date}
-              onChange={(event) => {
-                if (event.target.value) {
-                  setSelectedDate(getWeekdayDate(event.target.value));
-                }
-              }}
-              className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-medium text-slate-700 outline-none focus:border-blue-400 focus:bg-white"
-            />
-          </div>
-
-          <SearchableSelectField
-              label="Корпус"
-              value={buildingFilter}
-              options={[
-                { value: "all", label: "Все корпуса" },
-                ...buildings.map((building) => ({
-                  value: building.id,
-                  label: building.name,
-                })),
-              ]}
-              onChange={(value) => {
-                setBuildingFilter(value);
-                setRoomFilter("all");
-              }}
-              placeholder="Выберите корпус"
-              searchPlaceholder="Поиск по названию корпуса..."
-              emptyMessage="Корпуса не найдены"
-            />
-
-          <SearchableSelectField
-              label="Аудитория"
-              value={roomFilter}
-              options={[
-                { value: "all", label: "Все аудитории" },
-                ...filteredRooms.map((room) => {
-                  const building = buildings.find(
-                    (item) => item.id === room.buildingId,
-                  );
-
-                  return {
-                    value: room.id,
-                    label: `${building?.name || "Корпус"} · №${room.number}`,
-                  };
-                }),
-              ]}
-              onChange={setRoomFilter}
-              placeholder="Выберите аудиторию"
-              searchPlaceholder="Поиск по номеру аудитории..."
-              emptyMessage="Аудитории не найдены"
-            />
-        </div>
-
-        <div className="mt-4 flex justify-end">
-          <button
-            type="button"
-            onClick={() => {
-              goToday();
-              setBuildingFilter("all");
-              setRoomFilter("all");
-            }}
-            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-          >
-            Сбросить фильтры
           </button>
         </div>
       </section>
@@ -789,6 +681,114 @@ export default function ScheduleView() {
           </span>
         </div>
       </section>
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+        <div className="mb-5">
+          <h2 className="font-semibold text-slate-900">Параметры расписания</h2>
+          <p className="mt-1 text-xs text-slate-400">
+            Выберите дату и нужные помещения
+          </p>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div>
+            <label className="mb-2 block text-xs font-semibold uppercase tracking-wider text-slate-500">
+              Дата
+            </label>
+            <input
+              type="date"
+              value={date}
+              onChange={(event) => {
+                if (event.target.value) {
+                  setSelectedDate(getWeekdayDate(event.target.value));
+                }
+              }}
+              className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-medium text-slate-700 outline-none focus:border-blue-400 focus:bg-white"
+            />
+          </div>
+
+          <SearchableSelectField
+              label="Корпус"
+              value={buildingFilter}
+              options={[
+                { value: "all", label: "Все корпуса" },
+                ...buildings.map((building) => ({
+                  value: building.id,
+                  label: building.name,
+                })),
+              ]}
+              onChange={(value) => {
+                setBuildingFilter(value);
+                setRoomFilter("all");
+              }}
+              placeholder="Выберите корпус"
+              searchPlaceholder="Поиск по названию корпуса..."
+              emptyMessage="Корпуса не найдены"
+            />
+
+          <SearchableSelectField
+              label="Аудитория"
+              value={roomFilter}
+              options={[
+                { value: "all", label: "Все аудитории" },
+                ...filteredRooms.map((room) => {
+                  const building = buildings.find(
+                    (item) => item.id === room.buildingId,
+                  );
+
+                  return {
+                    value: room.id,
+                    label: `${building?.name || "Корпус"} · №${room.number}`,
+                  };
+                }),
+              ]}
+              onChange={setRoomFilter}
+              placeholder="Выберите аудиторию"
+              searchPlaceholder="Поиск по номеру аудитории..."
+              emptyMessage="Аудитории не найдены"
+            />
+        </div>
+
+        <div className="mt-4 flex justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              goToday();
+              setBuildingFilter("all");
+              setRoomFilter("all");
+            }}
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+          >
+            Сбросить фильтры
+          </button>
+        </div>
+      </section>
+
+      <section className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+          <p className="text-sm font-medium text-slate-500">Всего событий</p>
+          <p className="mt-3 text-3xl font-bold text-slate-900">
+            {filteredOccupations.length}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">За выбранный период</p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+          <p className="text-sm font-medium text-slate-500">Учебные занятия</p>
+          <p className="mt-3 text-3xl font-bold text-slate-900">
+            {lessonCount}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">Занятость по расписанию</p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+          <p className="text-sm font-medium text-slate-500">Бронирования</p>
+          <p className="mt-3 text-3xl font-bold text-slate-900">
+            {bookingCount}
+          </p>
+          <p className="mt-1 text-xs text-slate-400">Подтверждённые события</p>
+        </div>
+      </section>
+
     </div>
   );
 }

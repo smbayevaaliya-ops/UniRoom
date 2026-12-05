@@ -39,6 +39,7 @@ export default function RequestsPage() {
   const teacherId = useTeacherId();
 
   const [filter, setFilter] = useState("ALL");
+  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
   const [studentName, setStudentName] = useState("");
 
   useEffect(() => {
@@ -120,22 +121,22 @@ export default function RequestsPage() {
     <main className="min-h-screen bg-[#f5f7fb] px-4 py-7 sm:px-6">
       <div className="mx-auto max-w-6xl space-y-7">
 
-        <section className="relative overflow-hidden rounded-[30px] bg-[#101d3a] px-6 py-8 text-white shadow-xl shadow-blue-950/10 sm:px-9 sm:py-10">
+        <section className="relative overflow-hidden rounded-2xl bg-[#101d3a] px-5 py-4 text-white shadow-lg shadow-blue-950/10 sm:px-7 sm:py-5">
           <div className="absolute -right-20 -top-28 h-80 w-80 rounded-full bg-blue-500/20 blur-3xl" />
           <div className="absolute -bottom-32 right-1/3 h-64 w-64 rounded-full bg-indigo-500/20 blur-3xl" />
 
-          <div className="relative flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-blue-100">
+              <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-blue-100">
                 <span className="h-2 w-2 rounded-full bg-emerald-400" />
                 Система бронирования UniRoom
               </div>
 
-              <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
                 {pageTitle}
               </h1>
 
-              <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100/75 sm:text-base">
+              <p className="mt-1.5 max-w-xl text-xs leading-5 text-blue-100/75 sm:text-sm">
                 Отслеживайте состояние заявок, информацию о бронировании
                 и решения по использованию аудиторий.
               </p>
@@ -188,8 +189,36 @@ export default function RequestsPage() {
           </div>
         )}
 
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-3 shadow-sm sm:p-4">
+          <div className="mb-4">
+            <h2 className="font-semibold text-slate-900">
+              Фильтр заявок
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">
+              Выберите статус для просмотра
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {filters.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setFilter(value)}
+                className={`rounded-xl px-3 py-2 text-sm font-semibold transition ${
+                  filter === value
+                    ? "bg-[#1d4ed8] text-white shadow-md shadow-blue-600/20"
+                    : "border border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </section>
+
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-slate-500">
                 На рассмотрении
@@ -241,34 +270,6 @@ export default function RequestsPage() {
           </div>
         </section>
 
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
-          <div className="mb-4">
-            <h2 className="font-semibold text-slate-900">
-              Фильтр заявок
-            </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Выберите статус для просмотра
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {filters.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setFilter(value)}
-                className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
-                  filter === value
-                    ? "bg-[#1d4ed8] text-white shadow-md shadow-blue-600/20"
-                    : "border border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </section>
-
         <section className="space-y-4">
           <div className="flex items-end justify-between gap-3">
             <div>
@@ -280,9 +281,31 @@ export default function RequestsPage() {
               </h2>
             </div>
 
-            <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
-              {visibleBookings.length} найдено
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+                {visibleBookings.length} найдено
+              </span>
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("table")}
+                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                    viewMode === "table" ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Таблица
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("cards")}
+                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${
+                    viewMode === "cards" ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Карточки
+                </button>
+              </div>
+            </div>
           </div>
 
           {visibleBookings.length === 0 ? (
@@ -309,7 +332,55 @@ export default function RequestsPage() {
               )}
             </div>
           ) : (
-            visibleBookings.map((booking) => {
+            viewMode === "table" ? (
+              <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[1050px] text-left text-sm">
+                    <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                      <tr>
+                        <th className="px-4 py-4 font-semibold">Заявка</th>
+                        <th className="px-4 py-4 font-semibold">Аудитория</th>
+                        <th className="px-4 py-4 font-semibold">Дата и время</th>
+                        <th className="px-4 py-4 font-semibold">Заявитель</th>
+                        <th className="px-4 py-4 font-semibold">Преподаватель</th>
+                        <th className="px-4 py-4 font-semibold">Цель</th>
+                        <th className="px-4 py-4 font-semibold">Статус</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {visibleBookings.map((booking) => {
+                        const assignedTeacher = teachers.find(
+                          (teacher) => teacher.id === booking.teacherId,
+                        );
+                        return (
+                          <tr key={booking.id} className="transition hover:bg-blue-50/40">
+                            <td className="whitespace-nowrap px-4 py-4 font-semibold text-slate-700">#{booking.id}</td>
+                            <td className="whitespace-nowrap px-4 py-4 font-semibold text-slate-900">№{booking.room}</td>
+                            <td className="whitespace-nowrap px-4 py-4 text-slate-600">
+                              <div>{booking.date}</div>
+                              <div className="mt-1 text-xs text-slate-400">{booking.start}–{booking.end}</div>
+                            </td>
+                            <td className="px-4 py-4 text-slate-700">{booking.requester}</td>
+                            <td className="px-4 py-4 text-slate-600">{assignedTeacher?.name || "—"}</td>
+                            <td className="max-w-[220px] px-4 py-4 text-slate-600">
+                              <span className="line-clamp-2">{booking.purpose}</span>
+                              {booking.comment && <span className="mt-1 block text-xs text-slate-400">Есть комментарий</span>}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-4">
+                              <span className={`inline-flex rounded-full border px-3 py-1.5 text-xs font-semibold ${statusStyles[booking.status]}`}>
+                                {statusLabels[booking.status]}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                {            visibleBookings.map((booking) => {
               const assignedTeacher = teachers.find(
                 (teacher) => teacher.id === booking.teacherId,
               );
@@ -394,7 +465,9 @@ export default function RequestsPage() {
                   )}
                 </article>
               );
-            })
+            })}
+              </div>
+            )
           )}
         </section>
       </div>

@@ -7,11 +7,11 @@ import { useAuth } from "@/lib/auth-context";
 import type { UserRole } from "@/lib/types";
 
 const navigation = [
-  { name: "Главная", href: "/", icon: "⌂" },
-  { name: "Аудитории", href: "/classrooms", icon: "▦" },
-  { name: "Расписание", href: "/schedule", icon: "◷" },
-  { name: "Бронирование", href: "/book", icon: "＋" },
-  { name: "Мои заявки", href: "/requests", icon: "▤" },
+  { name: "Главная", href: "/", icon: "home" },
+  { name: "Аудитории", href: "/classrooms", icon: "rooms" },
+  { name: "Расписание", href: "/schedule", icon: "schedule" },
+  { name: "Бронирование", href: "/book", icon: "book" },
+  { name: "Мои заявки", href: "/requests", icon: "requests" },
 ];
 
 const roleNames: Record<UserRole, string> = {
@@ -19,6 +19,41 @@ const roleNames: Record<UserRole, string> = {
   TEACHER: "Преподаватель",
   ADMIN: "Администратор",
 };
+
+
+function NavigationIcon({
+  name,
+}: {
+  name: string;
+}) {
+  const common = {
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+  };
+
+  const paths: Record<string, React.ReactNode> = {
+    home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h14V9" /><path d="M9 20v-6h6v6" /></>,
+    rooms: <><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="8" rx="1.5" /><rect x="3" y="13" width="8" height="8" rx="1.5" /><rect x="13" y="13" width="8" height="8" rx="1.5" /></>,
+    schedule: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+    book: <><path d="M12 5v14M5 12h14" /></>,
+    requests: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></>,
+    admin: <><path d="M12 3 19 6v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3Z" /><path d="m9 12 2 2 4-4" /></>,
+  };
+
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="h-[19px] w-[19px]"
+      {...common}
+      aria-hidden="true"
+    >
+      {paths[name] ?? paths.home}
+    </svg>
+  );
+}
 
 export default function Sidebar() {
   const [isOpen, setIsOpen] = useState(false);
@@ -37,7 +72,7 @@ export default function Sidebar() {
   const items = [
     ...navigation,
     ...(role === "TEACHER" || role === "ADMIN"
-      ? [{ name: "Админ-панель", href: "/admin", icon: "⌘" }]
+      ? [{ name: "Админ-панель", href: "/admin", icon: "admin" }]
       : []),
   ];
 
@@ -67,13 +102,16 @@ export default function Sidebar() {
         {isOpen ? "×" : "☰"}
       </button>
 
-      {isOpen && (
-        <button
-          aria-label="Закрыть меню"
-          onClick={() => setIsOpen(false)}
-          className="fixed inset-0 z-50 bg-[#071225]/50 backdrop-blur-sm"
-        />
-      )}
+      <button
+        aria-label="Закрыть меню"
+        onClick={() => setIsOpen(false)}
+        tabIndex={isOpen ? 0 : -1}
+        className={`fixed inset-0 z-50 bg-[#071225]/50 backdrop-blur-sm transition-opacity duration-300 ${
+          isOpen
+            ? "opacity-100"
+            : "pointer-events-none opacity-0"
+        }`}
+      />
 
       <aside
         className={`fixed inset-y-0 left-0 z-[60] flex w-[300px] flex-col overflow-y-auto border-r border-white/10 bg-[#101a32] px-5 py-7 text-white shadow-[20px_0_60px_rgba(15,23,42,0.25)] transition-transform duration-300 ${
@@ -130,7 +168,7 @@ export default function Sidebar() {
                       : "bg-white/[0.05] text-slate-400 group-hover:bg-white/10 group-hover:text-cyan-300"
                   }`}
                 >
-                  {item.icon}
+                  <NavigationIcon name={item.icon} />
                 </span>
 
                 <span>{item.name}</span>
@@ -158,9 +196,7 @@ export default function Sidebar() {
             Аудитории, расписание и заявки в одной системе.
           </p>
 
-          <div className="mt-4 h-1 overflow-hidden rounded-full bg-white/10">
-            <div className="h-full w-2/3 rounded-full bg-gradient-to-r from-blue-500 to-cyan-300" />
-          </div>
+
         </div>
 
         <div className="mt-auto pt-8">
