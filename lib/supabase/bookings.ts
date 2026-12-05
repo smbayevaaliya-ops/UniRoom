@@ -83,3 +83,37 @@ export async function createBookingInSupabase(
 
   return mapBooking(data as BookingRow);
 }
+export async function createBookingsInSupabase(
+  inputs: Array<{
+    requester: string;
+    requesterId: string;
+    teacherId?: string;
+    roomId: string;
+    purpose: string;
+    date: string;
+    start: string;
+    end: string;
+  }>,
+): Promise<Booking[]> {
+  const { data, error } = await supabase
+    .from("bookings")
+    .insert(
+      inputs.map((input) => ({
+        requester_id: input.requesterId,
+        requester: input.requester,
+        teacher_id: input.teacherId || null,
+        classroom_id: input.roomId,
+        purpose: input.purpose,
+        booking_date: input.date,
+        start_time: input.start,
+        end_time: input.end,
+      })),
+    )
+    .select("*");
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data as BookingRow[]).map(mapBooking);
+}

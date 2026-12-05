@@ -12,7 +12,7 @@ import {
 import { timeSlots } from "@/lib/data/time-slots";
 import { useAuth } from "@/lib/auth-context";
 import { createClient } from "@/lib/supabase/client";
-import { createBookingInSupabase } from "@/lib/supabase/bookings";
+import { createBookingsInSupabase } from "@/lib/supabase/bookings";
 import {
   useBuildings,
   useOccupations,
@@ -31,7 +31,7 @@ import { Alert } from "@/components/ui/Alert";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import {
-  SelectField,
+  SearchableSelectField,
   TextAreaField,
   TextField,
 } from "@/components/ui/Field";
@@ -105,6 +105,7 @@ export default function BookingForm() {
   });
 
   const [errors, setErrors] = useState<BookingFormErrors>({});
+  const [selectedSlots, setSelectedSlots] = useState<number[]>([3]);
   const [serverConflicts, setServerConflicts] = useState<string[]>([]);
   const [createdId, setCreatedId] = useState<number | null>(null);
   const [submitError, setSubmitError] = useState("");
@@ -125,6 +126,18 @@ export default function BookingForm() {
     [bookableRooms, values.room],
   );
 
+
+  useEffect(() => {
+    if (!teachersLoading && teachers.length === 1 && !values.teacherId) {
+      update("teacherId", teachers[0].id);
+    }
+  }, [teachers, teachersLoading, values.teacherId]);
+
+  useEffect(() => {
+    if (bookableRooms.length === 1 && !values.room) {
+      update("room", bookableRooms[0].id);
+    }
+  }, [bookableRooms, values.room]);
   const selectedBuilding = buildings.find(
     (building) => building.id === selectedRoom?.buildingId,
   );
@@ -184,9 +197,24 @@ export default function BookingForm() {
     setSubmitError("");
 
     try {
+      const chosenSlots = timeSlots.filter((slot) =>
+        selectedSlots.includes(slot.id),
+      );
+
+      if (chosenSlots.length === 0) {
+        setErrors((current) => ({
+          ...current,
+          end: "Выберите хотя бы одну пару.",
+        }));
+        setSubmitError("Выберите хотя бы одну пару.");
+        return;
+      }
+
       const candidate = {
         ...values,
         date,
+        start: chosenSlots[0].start,
+        end: chosenSlots[0].end,
         room: selectedRoom?.id ?? values.room,
       };
 
@@ -208,12 +236,24 @@ export default function BookingForm() {
         return;
       }
 
-      if (liveConflicts.length > 0) {
-        setServerConflicts(
-          liveConflicts.map(describeOccupation),
+      const conflictsBySlot = chosenSlots.flatMap((slot) => {
+        const conflicts = findConflicts(occupations, {
+          room: selectedRoom?.number ?? "",
+          roomId: selectedRoom?.id,
+          date,
+          start: slot.start,
+          end: slot.end,
+        });
+
+        return conflicts.map(
+          (conflict) => `${slot.label}: ${describeOccupation(conflict)}`,
         );
+      });
+
+      if (conflictsBySlot.length > 0) {
+        setServerConflicts(conflictsBySlot);
         setSubmitError(
-          "Заявка не отправлена: выбранная аудитория занята.",
+          "Заявки не отправлены: одна или несколько выбранных пар заняты.",
         );
         return;
       }
@@ -229,18 +269,20 @@ export default function BookingForm() {
 
       const requester = candidate.requester.trim();
 
-      const created = await createBookingInSupabase({
-        requester,
-        requesterId: user.id,
-        teacherId: values.teacherId || undefined,
-        roomId: selectedRoom.id,
-        purpose: values.purpose,
-        date,
-        start: values.start,
-        end: values.end,
-      });
+      const created = await createBookingsInSupabase(
+        chosenSlots.map((slot) => ({
+          requester,
+          requesterId: user.id,
+          teacherId: values.teacherId || undefined,
+          roomId: selectedRoom.id,
+          purpose: values.purpose,
+          date,
+          start: slot.start,
+          end: slot.end,
+        })),
+      );
 
-      setCreatedId(created.id);
+      setCreatedId(created[0]?.id ?? null);
       window.dispatchEvent(new Event("bookings-updated"));
       setSubmitError("");
 
@@ -324,9 +366,9 @@ export default function BookingForm() {
             {createdId !== null && (
               <Alert
                 tone="success"
-                title={`Заявка №${createdId} отправлена`}
+                title={`Отправлено заявок: ${selectedSlots.length}`}
               >
-                Заявка создана и направлена выбранному преподавателю
+                Все выбранные пары созданы отдельными заявками и направлены выбранному преподавателю
                 на рассмотрение.
               </Alert>
             )}
@@ -366,26 +408,20 @@ export default function BookingForm() {
                 }
               />
 
-              <SelectField
+              <SearchableSelectField
                 label="Преподаватель"
                 value={values.teacherId}
                 error={errors.teacherId}
-                onChange={(event) =>
-                  update("teacherId", event.target.value)
-                }
-              >
-                <option value="">
-                  {teachersLoading
-                    ? "Загрузка преподавателей..."
-                    : "Выберите преподавателя"}
-                </option>
-
-                {teachers.map((teacher) => (
-                  <option key={teacher.id} value={teacher.id}>
-                    {teacher.full_name}
-                  </option>
-                ))}
-              </SelectField>
+                placeholder={teachersLoading ? "Загрузка преподавателей..." : "Выберите преподавателя"}
+                searchPlaceholder="Поиск преподавателя..."
+                emptyMessage="Преподаватель не найден"
+                disabled={teachersLoading}
+                options={teachers.map((teacher) => ({
+                  value: teacher.id,
+                  label: teacher.full_name,
+                }))}
+                onChange={(value) => update("teacherId", value)}
+              />
 
               {!teachersLoading && teachers.length === 0 && (
                 <p className="text-sm text-amber-600 sm:col-span-2">
@@ -410,29 +446,25 @@ export default function BookingForm() {
                 </div>
               </div>
 
-              <SelectField
+              <SearchableSelectField
                 label="Аудитория"
                 value={selectedRoom?.id ?? ""}
                 error={errors.room}
-                onChange={(event) =>
-                  update("room", event.target.value)
-                }
-              >
-                <option value="">Выберите аудиторию</option>
-
-                {bookableRooms.map((room) => {
+                placeholder="Выберите аудиторию"
+                searchPlaceholder="Поиск по корпусу или аудитории..."
+                emptyMessage="Аудитория не найдена"
+                options={bookableRooms.map((room) => {
                   const building = buildings.find(
                     (item) => item.id === room.buildingId,
                   );
 
-                  return (
-                    <option key={room.id} value={room.id}>
-                      {building?.name || "Корпус"} · {room.name} ·
-                      {room.floor} этаж · {room.capacity} мест
-                    </option>
-                  );
+                  return {
+                    value: room.id,
+                    label: `${building?.name || "Корпус"} · ${room.name} · ${room.floor} этаж · ${room.capacity} мест`,
+                  };
                 })}
-              </SelectField>
+                onChange={(value) => update("room", value)}
+              />
 
               {selectedRoom && (
                 <div className="mt-4 overflow-hidden rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white">
@@ -543,9 +575,7 @@ export default function BookingForm() {
 
                     const occupied = conflicts.length > 0;
 
-                    const selected =
-                      values.start === slot.start &&
-                      values.end === slot.end;
+                    const selected = selectedSlots.includes(slot.id);
 
                     return (
                       <button
@@ -553,8 +583,14 @@ export default function BookingForm() {
                         type="button"
                         disabled={occupied || !selectedRoom}
                         onClick={() => {
-                          update("start", slot.start);
-                          update("end", slot.end);
+                          setSelectedSlots((current) =>
+                            current.includes(slot.id)
+                              ? current.filter((id) => id !== slot.id)
+                              : [...current, slot.id].sort((a, b) => a - b),
+                          );
+                          setErrors((current) => ({ ...current, end: undefined }));
+                          setCreatedId(null);
+                          setSubmitError("");
                         }}
                         className={`rounded-xl border p-3 text-left transition ${
                           selected

@@ -1,5 +1,7 @@
 "use client";
 
+import { SearchableSelectField } from "@/components/ui/Field";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
@@ -11,7 +13,6 @@ import {
   useOccupations,
   useRecurringSchedules,
   updateBookingStatus,
-  updateBookingTeacher,
   toggleRoomActive,
   resetDemoData,
   addRoom,
@@ -143,6 +144,9 @@ export default function AdminView({
 
   const [activeTab, setActiveTab] = useState<Tab>(initialTab);
   const [filter, setFilter] = useState<"ALL" | BookingStatus>("ALL");
+  const [requesterSearch, setRequesterSearch] = useState("");
+  const [roomSearch, setRoomSearch] = useState("");
+  const [purposeSearch, setPurposeSearch] = useState("");
 
   const [editingBooking, setEditingBooking] = useState<number | null>(null);
   const [comment, setComment] = useState("");
@@ -167,9 +171,21 @@ export default function AdminView({
   const [selectedRoomIds, setSelectedRoomIds] = useState<string[]>([]);
   const [selectedDate, setSelectedDate] = useState("");
 
-  const [sortBy, setSortBy] = useState<
-    "newest" | "oldest" | "date" | "room"
+  const [sortKey, setSortKey] = useState<
+    "newest" | "requester" | "room" | "date" | "purpose" | "status"
   >("newest");
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
+
+  const toggleBookingSort = (
+    key: "requester" | "room" | "date" | "purpose" | "status",
+  ) => {
+    if (sortKey === key) {
+      setSortDirection((current) => current === "asc" ? "desc" : "asc");
+    } else {
+      setSortKey(key);
+      setSortDirection("asc");
+    }
+  };
 
   const [recurringForm, setRecurringForm] =
     useState<RecurringForm>(emptyRecurringForm);
@@ -178,6 +194,39 @@ export default function AdminView({
   const [showRecurringForm, setShowRecurringForm] = useState(false);
   const [recurringError, setRecurringError] = useState("");
   const [recurringSaving, setRecurringSaving] = useState(false);
+  const [showRecurringPreview, setShowRecurringPreview] = useState(false);
+  const [selectedRecurringPairs, setSelectedRecurringPairs] = useState<string[]>([
+    "10:00-10:50",
+  ]);
+
+  const recurringPreviewDates = useMemo(() => {
+    if (!showRecurringPreview || !recurringForm.validFrom) return [];
+
+    const dates: string[] = [];
+    const current = new Date(`${recurringForm.validFrom}T12:00:00`);
+    const end = recurringForm.validUntil
+      ? new Date(`${recurringForm.validUntil}T12:00:00`)
+      : new Date(current.getTime() + 365 * 24 * 60 * 60 * 1000);
+    const targetDay = Number(recurringForm.dayOfWeek);
+
+    while (current <= end && dates.length < 8) {
+      if (current.getDay() === targetDay) {
+        const year = current.getFullYear();
+        const month = String(current.getMonth() + 1).padStart(2, "0");
+        const day = String(current.getDate()).padStart(2, "0");
+        dates.push(`${day}.${month}.${year}`);
+      }
+
+      current.setDate(current.getDate() + 1);
+    }
+
+    return dates;
+  }, [
+    showRecurringPreview,
+    recurringForm.validFrom,
+    recurringForm.validUntil,
+    recurringForm.dayOfWeek,
+  ]);
 
   const visibleBookings = useMemo(() => {
     if (isTeacher) {
@@ -194,6 +243,11 @@ export default function AdminView({
   const openRecurringForm = (schedule?: RecurringSchedule) => {
     setRecurringError("");
     setEditingRecurringId(schedule?.id ?? null);
+    setSelectedRecurringPairs(
+      schedule
+        ? [`${schedule.start}-${schedule.end}`]
+        : ["10:00-10:50"],
+    );
 
     setRecurringForm(
       schedule
@@ -209,7 +263,7 @@ export default function AdminView({
           }
         : {
             ...emptyRecurringForm,
-            classroomId: rooms[0]?.id ?? "",
+            classroomId: rooms.length === 1 ? rooms[0].id : "",
           },
     );
 
@@ -224,8 +278,8 @@ export default function AdminView({
       return;
     }
 
-    if (recurringForm.end <= recurringForm.start) {
-      setRecurringError("Время окончания должно быть позже начала.");
+    if (selectedRecurringPairs.length === 0) {
+      setRecurringError("Выберите хотя бы одну пару.");
       return;
     }
 
@@ -239,36 +293,68 @@ export default function AdminView({
 
     setRecurringSaving(true);
 
-    const data = {
+    const active = editingRecurringId
+      ? recurringSchedules.find(
+          (item) => item.id === editingRecurringId,
+        )?.active ?? true
+      : true;
+
+    const commonData = {
       classroomId: recurringForm.classroomId,
       title: recurringForm.title.trim(),
       teacherName: recurringForm.teacherName.trim(),
       dayOfWeek: Number(recurringForm.dayOfWeek),
-      start: recurringForm.start,
-      end: recurringForm.end,
       validFrom: recurringForm.validFrom,
       validUntil: recurringForm.validUntil || undefined,
-      active: editingRecurringId
-        ? recurringSchedules.find(
-            (item) => item.id === editingRecurringId,
-          )?.active ?? true
-        : true,
+      active,
     };
 
-    const result = editingRecurringId
-      ? await updateRecurringSchedule(editingRecurringId, data)
-      : await addRecurringSchedule(data);
+    const orderedPairs = lessonPairs.filter((pair) =>
+      selectedRecurringPairs.includes(`${pair.start}-${pair.end}`),
+    );
 
-    setRecurringSaving(false);
+    for (let index = 0; index < orderedPairs.length; index++) {
+      const pair = orderedPairs[index];
 
-    if (!result.ok) {
-      setRecurringError(result.message);
-      return;
+      const data = {
+        ...commonData,
+        start: pair.start,
+        end: pair.end,
+      };
+
+      const existing = recurringSchedules.find(
+        (item) =>
+          item.id !== editingRecurringId &&
+          item.classroomId === data.classroomId &&
+          item.title === data.title &&
+          (item.teacherName ?? "") === data.teacherName &&
+          item.dayOfWeek === data.dayOfWeek &&
+          item.start === data.start &&
+          item.end === data.end &&
+          item.validFrom === data.validFrom &&
+          (item.validUntil ?? undefined) === data.validUntil,
+      );
+
+      if (existing) continue;
+
+      const result =
+        editingRecurringId !== null && index === 0
+          ? await updateRecurringSchedule(editingRecurringId, data)
+          : await addRecurringSchedule(data);
+
+      if (!result.ok) {
+        setRecurringSaving(false);
+        setRecurringError(result.message);
+        return;
+      }
     }
 
+    setRecurringSaving(false);
     setShowRecurringForm(false);
     setEditingRecurringId(null);
     setRecurringForm(emptyRecurringForm);
+    setSelectedRecurringPairs(["10:00-10:50"]);
+    setShowRecurringPreview(false);
   };
 
   const handleRecurringDelete = async (id: number) => {
@@ -302,6 +388,27 @@ export default function AdminView({
   const filteredBookings = useMemo(() => {
     let result = [...visibleBookings];
 
+    if (requesterSearch.trim()) {
+      const query = requesterSearch.trim().toLocaleLowerCase("ru");
+      result = result.filter((booking) =>
+        booking.requester.toLocaleLowerCase("ru").includes(query),
+      );
+    }
+
+    if (roomSearch.trim()) {
+      const query = roomSearch.trim().toLocaleLowerCase("ru");
+      result = result.filter((booking) =>
+        booking.room.toLocaleLowerCase("ru").includes(query),
+      );
+    }
+
+    if (purposeSearch.trim()) {
+      const query = purposeSearch.trim().toLocaleLowerCase("ru");
+      result = result.filter((booking) =>
+        booking.purpose.toLocaleLowerCase("ru").includes(query),
+      );
+    }
+
     if (filter !== "ALL") {
       result = result.filter(
         (booking) => booking.status === filter,
@@ -322,29 +429,34 @@ export default function AdminView({
       );
     }
 
-    if (sortBy === "newest") {
-      result.sort((a, b) => b.id - a.id);
-    }
+    result.sort((a, b) => {
+      let comparison = 0;
 
-    if (sortBy === "oldest") {
-      result.sort((a, b) => a.id - b.id);
-    }
+      switch (sortKey) {
+        case "newest":
+          comparison = a.id - b.id;
+          break;
+        case "requester":
+          comparison = a.requester.localeCompare(b.requester, "ru");
+          break;
+        case "room":
+          comparison = a.room.localeCompare(b.room, "ru", { numeric: true });
+          break;
+        case "date":
+          comparison = `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`);
+          break;
+        case "purpose":
+          comparison = a.purpose.localeCompare(b.purpose, "ru");
+          break;
+        case "status":
+          comparison = BOOKING_STATUS_META[a.status].label.localeCompare(
+            BOOKING_STATUS_META[b.status].label, "ru",
+          );
+          break;
+      }
 
-    if (sortBy === "date") {
-      result.sort((a, b) =>
-        `${a.date} ${a.start}`.localeCompare(
-          `${b.date} ${b.start}`,
-        ),
-      );
-    }
-
-    if (sortBy === "room") {
-      result.sort((a, b) =>
-        a.room.localeCompare(b.room, "ru", {
-          numeric: true,
-        }),
-      );
-    }
+      return sortDirection === "asc" ? comparison : -comparison;
+    });
 
     return result;
   }, [
@@ -352,7 +464,12 @@ export default function AdminView({
     filter,
     selectedDate,
     selectedRoomIds,
-    sortBy,
+    sortKey,
+    sortDirection,
+    teachers,
+    requesterSearch,
+    roomSearch,
+    purposeSearch,
   ]);
 
   const pendingCount = visibleBookings.filter(
@@ -429,7 +546,7 @@ export default function AdminView({
     );
   }
 
-  function changeStatus(
+  async function changeStatus(
     id: number,
     status: BookingStatus,
     message?: string,
@@ -439,13 +556,13 @@ export default function AdminView({
       return false;
     }
 
-    const result = updateBookingStatus(id, status, message);
+    const result = await updateBookingStatus(id, status, message);
 
     if (!result.ok) {
       alert(
         result.conflicts.length > 0
           ? "Нельзя одобрить заявку: время пересекается с другим занятием или бронированием."
-          : "Не удалось изменить статус заявки.",
+          : result.message || "Не удалось изменить статус заявки.",
       );
 
       return false;
@@ -465,7 +582,7 @@ export default function AdminView({
     setCommentAction(action);
   }
 
-  function submitComment() {
+  async function submitComment() {
     if (!comment.trim()) {
       alert("Напишите комментарий.");
       return;
@@ -473,7 +590,7 @@ export default function AdminView({
 
     if (editingBooking === null) return;
 
-    const success = changeStatus(
+    const success = await changeStatus(
       editingBooking,
       commentAction,
       comment.trim(),
@@ -507,7 +624,7 @@ export default function AdminView({
     setEditingRoomId(null);
     setRoomForm({
       ...emptyRoomForm,
-      buildingId: buildings[0]?.id || "",
+      buildingId: buildings.length === 1 ? buildings[0].id : "",
     });
     setRoomError("");
     setShowRoomForm(true);
@@ -718,11 +835,10 @@ export default function AdminView({
     }
   }
 
-  async function handleToggleRoom(roomId: string) {
+  function handleToggleRoom(roomId: string) {
     if (!isAdmin) return;
 
-    const result = await toggleRoomActive(roomId);
-    if (!result.ok) alert(result.message || "Не удалось изменить аудиторию.");
+    toggleRoomActive(roomId);
   }
 
   const visibleRooms = rooms.filter(
@@ -732,7 +848,7 @@ export default function AdminView({
   );
 
   return (
-    <div className={["requests", "rooms", "buildings"].includes(activeTab) ? "mx-auto w-full max-w-7xl space-y-8" : "space-y-8"}>
+    <div className="mx-auto w-full max-w-6xl space-y-8">
       {standalone && (
         <Link
           href="/admin"
@@ -743,7 +859,7 @@ export default function AdminView({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_4px_24px_rgba(15,23,42,0.04)] transition-shadow hover:shadow-[0_8px_30px_rgba(15,23,42,0.07)]">
             <p className="text-xs text-slate-500">
               {isTeacher ? "Мои заявки" : "Всего заявок"}
@@ -784,7 +900,7 @@ export default function AdminView({
       </div>
 
       {isAdmin && (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid w-full max-w-5xl gap-3 sm:grid-cols-3">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
             <p className="text-xs text-slate-500">Корпуса</p>
             <p className="mt-1 text-2xl font-bold">
@@ -880,126 +996,155 @@ export default function AdminView({
       )}
 
       {activeTab === "requests" && (
-        <div className="w-full space-y-6">
-          <div className="grid gap-5 rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 p-6 shadow-sm sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="space-y-4">
+          <div className="grid gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4">
+            <label className="text-sm font-medium text-slate-600">
+              Поиск по заявителю
+              <input
+                type="search"
+                value={requesterSearch}
+                onChange={(event) => setRequesterSearch(event.target.value)}
+                placeholder="Введите имя заявителя"
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
+              />
+            </label>
+            <label className="text-sm font-medium text-slate-600">
+              Поиск по аудитории
+              <input
+                type="search"
+                value={roomSearch}
+                onChange={(event) => setRoomSearch(event.target.value)}
+                placeholder="Например, 204"
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
+              />
+            </label>
+            <label className="text-sm font-medium text-slate-600">
+              Поиск по цели
+              <input
+                type="search"
+                value={purposeSearch}
+                onChange={(event) => setPurposeSearch(event.target.value)}
+                placeholder="Введите цель бронирования"
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
+              />
+            </label>
+            <div>
+              <SearchableSelectField
+                label="Статус заявки"
+                value={filter}
+                placeholder="Все статусы"
+                searchPlaceholder="Поиск статуса..."
+                options={[
+                  { value: "ALL", label: "Все статусы" },
+                  { value: "PENDING", label: "На рассмотрении" },
+                  { value: "APPROVED", label: "Одобренные" },
+                  { value: "REVISION", label: "На доработке" },
+                  { value: "REJECTED", label: "Отклонённые" },
+                  { value: "CANCELLED", label: "Отменённые" },
+                ]}
+                onChange={(value) =>
+                  setFilter(value as "ALL" | BookingStatus)
+                }
+              />
+            </div>
 
-  <label className="text-sm">
-    Статус заявки
-    <select
-      value={filter}
-      onChange={(event) => setFilter(event.target.value as "ALL" | BookingStatus)}
-      className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
-    >
-      <option value="ALL">Все статусы</option>
-      <option value="PENDING">На рассмотрении</option>
-      <option value="APPROVED">Одобренные</option>
-      <option value="REVISION">На доработке</option>
-      <option value="REJECTED">Отклонённые</option>
-      <option value="CANCELLED">Отменённые</option>
-    </select>
-  </label>
+            <label className="text-sm">
+              Дата
 
-  <label className="text-sm">
-    Дата
-    <input
-      type="date"
-      value={selectedDate}
-      onChange={(event) => setSelectedDate(event.target.value)}
-      className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
-    />
-  </label>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(event) =>
+                  setSelectedDate(event.target.value)
+                }
+                className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
+              />
+            </label>
 
-  <label className="text-sm">
-    Корпус
-    <select
-      value={selectedBuilding}
-      onChange={(event) => {
-        setSelectedBuilding(event.target.value);
-        setSelectedRoomIds([]);
-      }}
-      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700"
-    >
-      <option value="all">Все корпуса</option>
-      {buildings.map((building) => (
-        <option key={building.id} value={building.id}>
-          {building.name}
-        </option>
-      ))}
-    </select>
-  </label>
+            <div>
+              <SearchableSelectField
+                label="Корпус и аудитории"
+                value={selectedBuilding}
+                placeholder="Все корпуса"
+                searchPlaceholder="Поиск корпуса..."
+                options={[
+                  { value: "all", label: "Все корпуса" },
+                  ...buildings.map((building) => ({
+                    value: building.id,
+                    label: building.name,
+                  })),
+                ]}
+                onChange={(value) => {
+                  setSelectedBuilding(value);
+                  setSelectedRoomIds([]);
+                }}
+              />
+            </div>
 
-  <label className="text-sm">
-    Сортировка
-    <select
-      value={sortBy}
-      onChange={(event) =>
-        setSortBy(event.target.value as "newest" | "oldest" | "date" | "room")
-      }
-      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700"
-    >
-      <option value="newest">Сначала новые</option>
-      <option value="oldest">Сначала старые</option>
-      <option value="date">По дате и времени</option>
-      <option value="room">По номеру аудитории</option>
-    </select>
-  </label>
+<div className="sm:col-span-2 lg:col-span-4">
+              <div>
+              <SearchableSelectField
+                  label="Аудитория"
+                  value={selectedRoomIds[0] ?? ""}
+                  placeholder="Все аудитории"
+                  searchPlaceholder="Поиск аудитории..."
+                  options={[
+                    { value: "", label: "Все аудитории" },
+                    ...rooms
+                      .filter(
+                        (room) =>
+                          selectedBuilding === "all" ||
+                          room.buildingId === selectedBuilding,
+                      )
+                      .sort((a, b) =>
+                        a.number.localeCompare(b.number, "ru", { numeric: true }),
+                      )
+                      .map((room) => ({
+                        value: room.id,
+                        label: room.number,
+                      })),
+                  ]}
+                  onChange={(value) =>
+                    setSelectedRoomIds(value ? [value] : [])
+                  }
+                />
+            </div>
+            </div>
+            <div className="flex items-center justify-between sm:col-span-2 lg:col-span-4">
+              <p className="text-xs text-slate-500">
+                Найдено заявок: {filteredBookings.length}
+              </p>
 
-  <label className="text-sm">
-    Аудитория
-    <select
-      value={selectedRoomIds[0] ?? ""}
-      onChange={(event) =>
-        setSelectedRoomIds(event.target.value ? [event.target.value] : [])
-      }
-      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-700"
-    >
-      <option value="">Все аудитории</option>
-      {rooms
-        .filter(
-          (room) =>
-            selectedBuilding === "all" ||
-            room.buildingId === selectedBuilding,
-        )
-        .sort((a, b) =>
-          a.number.localeCompare(b.number, "ru", { numeric: true }),
-        )
-        .map((room) => (
-          <option key={room.id} value={room.id}>
-            Аудитория {room.number} — {getBuildingName(room.buildingId)}
-          </option>
-        ))}
-    </select>
-  </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setFilter("ALL");
+                  setRequesterSearch("");
+                  setRoomSearch("");
+                  setPurposeSearch("");
+                  setSelectedDate("");
+                  setSelectedBuilding("all");
+                  setSelectedRoomIds([]);
+                  setSortKey("newest");
+                  setSortDirection("desc");
+                }}
+                className="text-sm font-medium text-blue-600 hover:underline"
+              >
+                Сбросить фильтры
+              </button>
+            </div>
+          </div>
 
-  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3 sm:col-span-2 lg:col-span-3 xl:col-span-5">
-    <p className="text-xs text-slate-500">
-      Найдено заявок: {filteredBookings.length}
-    </p>
-    <button
-      type="button"
-      onClick={() => {
-        setFilter("ALL");
-        setSelectedDate("");
-        setSelectedBuilding("all");
-        setSelectedRoomIds([]);
-        setSortBy("newest");
-      }}
-      className="rounded-lg px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50"
-    >
-      Сбросить фильтры
-    </button>
-  </div>
-</div><div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="w-full min-w-[980px] text-left text-sm">
-              <thead className="bg-slate-900 text-xs uppercase tracking-wider text-white">
+          <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50/80 text-slate-500">
                 <tr>
-                  <th className="p-4">Заявитель</th>
-                  <th className="p-4">Аудитория</th>
-                  <th className="p-4">Дата и время</th>
-                  <th className="p-4">Цель</th>
-                  <th className="p-4">Статус</th>
-                  <th className="p-4">Действия</th>
-                  <th className="p-4">Преподаватель</th>
+                  <th className="px-3 py-2"><button type="button" onClick={() => toggleBookingSort("requester")} className="font-semibold hover:text-slate-900">Заявитель {sortKey === "requester" ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}</button></th>
+                  <th className="px-3 py-2"><button type="button" onClick={() => toggleBookingSort("room")} className="font-semibold hover:text-slate-900">Аудитория {sortKey === "room" ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}</button></th>
+                  <th className="px-3 py-2"><button type="button" onClick={() => toggleBookingSort("date")} className="font-semibold hover:text-slate-900">Дата и время {sortKey === "date" ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}</button></th>
+                  <th className="px-3 py-2"><button type="button" onClick={() => toggleBookingSort("purpose")} className="font-semibold hover:text-slate-900">Цель {sortKey === "purpose" ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}</button></th>
+                  <th className="px-3 py-2"><button type="button" onClick={() => toggleBookingSort("status")} className="font-semibold hover:text-slate-900">Статус {sortKey === "status" ? (sortDirection === "asc" ? "↑" : "↓") : "↕"}</button></th>
+                  <th className="px-3 py-2">Действия</th>
                 </tr>
               </thead>
 
@@ -1015,13 +1160,13 @@ export default function AdminView({
                   return (
                     <tr
                       key={item.id}
-                      className="border-t border-slate-100 transition-colors duration-150 hover:bg-blue-50/70"
+                      className="border-t border-slate-100 transition-colors hover:bg-slate-50/70"
                     >
-                      <td className="p-4 font-semibold text-slate-900">
+                      <td className="p-4 font-medium">
                         {item.requester}
                       </td>
 
-                      <td className="p-4">
+                      <td className="px-3 py-2">
                         {item.room}
 
                         <p className="mt-1 text-xs text-slate-500">
@@ -1033,26 +1178,16 @@ export default function AdminView({
                         </p>
                       </td>
 
-                      <td className="whitespace-nowrap p-4 font-medium text-slate-700">
+                      <td className="px-3 py-2">
                         {item.date}
                         <br />
                         {item.start}–{item.end}
                       </td>
 
-                      <td className="max-w-xs p-4 text-slate-600">{item.purpose}</td>
+                      <td className="px-3 py-2">{item.purpose}</td>
 
-                      <td className="p-4">
-                        <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
-                          item.status === "APPROVED"
-                            ? "bg-green-100 text-green-700"
-                            : item.status === "REJECTED"
-                              ? "bg-red-100 text-red-700"
-                              : item.status === "REVISION"
-                                ? "bg-amber-100 text-amber-700"
-                                : item.status === "CANCELLED"
-                                  ? "bg-slate-100 text-slate-600"
-                                  : "bg-blue-100 text-blue-700"
-                        }`}>
+                      <td className="px-3 py-2">
+                        <span className="font-medium">
                           {BOOKING_STATUS_META[item.status].label}
                         </span>
 
@@ -1063,15 +1198,15 @@ export default function AdminView({
                         )}
                       </td>
 
-                      <td className="p-4">
+                      <td className="px-3 py-2">
                         {canManage && item.status !== "APPROVED" ? (
                           <div className="flex flex-col gap-2">
                             <button
                               type="button"
                               onClick={() =>
-                                changeStatus(item.id, "APPROVED")
+                                void changeStatus(item.id, "APPROVED")
                               }
-                              className="rounded-lg bg-green-600 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-green-700"
+                              className="rounded-lg bg-green-600 px-3 py-2 text-xs text-white"
                             >
                               Одобрить
                             </button>
@@ -1081,7 +1216,7 @@ export default function AdminView({
                               onClick={() =>
                                 openComment(item.id, "REVISION")
                               }
-                              className="rounded-lg bg-amber-500 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-amber-600"
+                              className="rounded-lg bg-amber-500 px-3 py-2 text-xs text-white"
                             >
                               На доработку
                             </button>
@@ -1091,7 +1226,7 @@ export default function AdminView({
                               onClick={() =>
                                 openComment(item.id, "REJECTED")
                               }
-                              className="rounded-lg bg-red-600 px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-red-700"
+                              className="rounded-lg bg-red-600 px-3 py-2 text-xs text-white"
                             >
                               Отклонить
                             </button>
@@ -1099,7 +1234,7 @@ export default function AdminView({
                         ) : canManage && isAdmin && item.status === "APPROVED" ? (
                           <button
                             type="button"
-                            onClick={() => changeStatus(item.id, "CANCELLED")}
+                            onClick={() => void changeStatus(item.id, "CANCELLED")}
                             className="rounded-lg bg-red-600 px-3 py-2 text-xs text-white"
                           >
                             Отменить бронирование
@@ -1118,29 +1253,6 @@ export default function AdminView({
                           </span>
                         )}
                       </td>
-
-                      <td className="p-4">
-                        {isAdmin ? (
-                          <select
-                            value={item.teacherId ?? ""}
-                            onChange={(event) =>
-                              updateBookingTeacher(item.id, event.target.value)
-                            }
-                            className="w-full min-w-36 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700 outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
-                          >
-                            <option value="">Не назначен</option>
-                            {teachers.map((teacher) => (
-                              <option key={teacher.id} value={teacher.id}>
-                                {teacher.name}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          teachers.find(
-                            (teacher) => teacher.id === item.teacherId,
-                          )?.name ?? "Не назначен"
-                        )}
-                      </td>
                     </tr>
                   );
                 })}
@@ -1148,7 +1260,7 @@ export default function AdminView({
                 {filteredBookings.length === 0 && (
                   <tr>
                     <td
-                      colSpan={7}
+                      colSpan={6}
                       className="p-8 text-center text-slate-400"
                     >
                       {isTeacher && !teacherId
@@ -1164,23 +1276,25 @@ export default function AdminView({
       )}
 
       {isAdmin && activeTab === "rooms" && (
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 p-5 shadow-sm">
-            <select
-              value={selectedBuilding}
-              onChange={(event) =>
-                setSelectedBuilding(event.target.value)
-              }
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-700 outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
-            >
-              <option value="all">Все корпуса</option>
-
-              {buildings.map((building) => (
-                <option key={building.id} value={building.id}>
-                  {building.name}
-                </option>
-              ))}
-            </select>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <SearchableSelectField
+                label="Корпус и аудитории"
+                value={selectedBuilding}
+                placeholder="Все корпуса"
+                searchPlaceholder="Поиск корпуса..."
+                options={[
+                  { value: "all", label: "Все корпуса" },
+                  ...buildings.map((building) => ({
+                    value: building.id,
+                    label: building.name,
+                  })),
+                ]}
+                onChange={(value) => {
+                  setSelectedBuilding(value);
+                  setSelectedRoomIds([]);
+                }}
+              />
 
             <button
               type="button"
@@ -1195,7 +1309,7 @@ export default function AdminView({
           {showRoomForm && (
             <form
               onSubmit={saveRoom}
-              className="space-y-5 rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 p-6 shadow-sm"
+              className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_4px_24px_rgba(15,23,42,0.04)]"
             >
               <h3 className="text-lg font-bold">
                 {editingRoomId
@@ -1217,7 +1331,7 @@ export default function AdminView({
                         number: event.target.value,
                       })
                     }
-                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10 disabled:bg-slate-100"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10 disabled:bg-slate-100"
                   />
                 </label>
 
@@ -1233,62 +1347,53 @@ export default function AdminView({
                         name: event.target.value,
                       })
                     }
-                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
 
-                <label className="text-sm">
-                  Корпус
+                <SearchableSelectField
+                  label="Корпус"
+                  value={roomForm.buildingId}
+                  disabled={editingRoomId !== null}
+                  placeholder="Выберите корпус"
+                  searchPlaceholder="Поиск корпуса..."
+                  options={buildings.map((building) => ({
+                    value: building.id,
+                    label: building.name,
+                  }))}
+                  onChange={(value) =>
+                    setRoomForm({
+                      ...roomForm,
+                      buildingId: value,
+                      floor: "1",
+                    })
+                  }
+                />
 
-                  <select
-                    value={roomForm.buildingId}
-                    disabled={editingRoomId !== null}
-                    onChange={(event) =>
-                      setRoomForm({
-                        ...roomForm,
-                        buildingId: event.target.value,
-                        floor: "1",
-                      })
-                    }
-                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10 disabled:bg-slate-100"
-                  >
-                    {buildings.map((building) => (
-                      <option key={building.id} value={building.id}>
-                        {building.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="text-sm">
-                  Этаж
-
-                  <select
-                    value={roomForm.floor}
-                    onChange={(event) =>
-                      setRoomForm({
-                        ...roomForm,
-                        floor: event.target.value,
-                      })
-                    }
-                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
-                  >
-                    {Array.from(
-                      {
-                        length:
-                          buildings.find(
-                            (item) =>
-                              item.id === roomForm.buildingId,
-                          )?.floors || 1,
-                      },
-                      (_, index) => index + 1,
-                    ).map((floor) => (
-                      <option key={floor} value={floor}>
-                        {floor}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <SearchableSelectField
+                  label="Этаж"
+                  value={roomForm.floor}
+                  placeholder="Выберите этаж"
+                  searchPlaceholder="Поиск этажа..."
+                  options={Array.from(
+                    {
+                      length:
+                        buildings.find(
+                          (item) => item.id === roomForm.buildingId,
+                        )?.floors || 1,
+                    },
+                    (_, index) => index + 1,
+                  ).map((floor) => ({
+                    value: String(floor),
+                    label: String(floor),
+                  }))}
+                  onChange={(value) =>
+                    setRoomForm({
+                      ...roomForm,
+                      floor: value,
+                    })
+                  }
+                />
 
                 <label className="text-sm">
                   Вместимость
@@ -1304,7 +1409,7 @@ export default function AdminView({
                         capacity: event.target.value,
                       })
                     }
-                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
 
@@ -1320,7 +1425,7 @@ export default function AdminView({
                         type: event.target.value,
                       })
                     }
-                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
 
@@ -1338,7 +1443,7 @@ export default function AdminView({
                         computerCount: event.target.value,
                       })
                     }
-                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
 
@@ -1354,7 +1459,7 @@ export default function AdminView({
                       })
                     }
                     placeholder="Проектор, Доска, Компьютеры"
-                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
 
                   <span className="mt-1 block text-xs text-slate-500">
@@ -1393,11 +1498,11 @@ export default function AdminView({
             </form>
           )}
 
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {visibleRooms.map((room) => (
               <div
                 key={room.id}
-                className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:border-blue-200 hover:shadow-md"
+                className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_4px_24px_rgba(15,23,42,0.04)]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-lg font-bold">
@@ -1405,7 +1510,7 @@ export default function AdminView({
                   </h3>
 
                   <span
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset ring-current/10 ${
+                    className={`rounded-full px-3 py-1 text-xs ${
                       room.active
                         ? "bg-green-100 text-green-700"
                         : "bg-red-100 text-red-700"
@@ -1435,7 +1540,7 @@ export default function AdminView({
                   <button
                     type="button"
                     onClick={() => openEditRoomForm(room)}
-                    className="rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-100"
+                    className="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50"
                   >
                     Изменить
                   </button>
@@ -1443,7 +1548,7 @@ export default function AdminView({
                   <button
                     type="button"
                     onClick={() => handleToggleRoom(room.id)}
-                    className="rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-100"
+                    className="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50"
                   >
                     {room.active ? "Отключить" : "Включить"}
                   </button>
@@ -1451,7 +1556,7 @@ export default function AdminView({
                   <button
                     type="button"
                     onClick={() => handleDeleteRoom(room)}
-                    className="rounded-xl border border-red-200 bg-red-50/70 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-100"
+                    className="rounded-xl border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
                   >
                     Удалить
                   </button>
@@ -1469,8 +1574,8 @@ export default function AdminView({
       )}
 
       {isAdmin && activeTab === "buildings" && (
-        <div className="space-y-6">
-          <div className="flex justify-end rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 p-5 shadow-sm">
+        <div className="space-y-4">
+          <div className="flex justify-end">
             <button
               type="button"
               onClick={openNewBuildingForm}
@@ -1483,7 +1588,7 @@ export default function AdminView({
           {showBuildingForm && (
             <form
               onSubmit={saveBuilding}
-              className="space-y-5 rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50/70 p-6 shadow-sm"
+              className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_4px_24px_rgba(15,23,42,0.04)]"
             >
               <h3 className="text-lg font-bold">
                 {editingBuildingId
@@ -1491,7 +1596,7 @@ export default function AdminView({
                   : "Новый корпус"}
               </h3>
 
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid w-full max-w-5xl gap-3 sm:grid-cols-3">
                 <label className="text-sm">
                   Название корпуса
 
@@ -1504,7 +1609,7 @@ export default function AdminView({
                         name: event.target.value,
                       })
                     }
-                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
 
@@ -1522,7 +1627,7 @@ export default function AdminView({
                         floors: event.target.value,
                       })
                     }
-                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
 
@@ -1537,7 +1642,7 @@ export default function AdminView({
                         address: event.target.value,
                       })
                     }
-                    className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm transition-colors focus:border-blue-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-blue-500/10"
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white p-3.5 transition-colors focus:border-blue-400 focus:outline-none focus:ring-4 focus:ring-blue-500/10"
                   />
                 </label>
               </div>
@@ -1600,7 +1705,7 @@ export default function AdminView({
               return (
                 <div
                   key={building.id}
-                  className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:border-blue-200 hover:shadow-md"
+                  className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_4px_24px_rgba(15,23,42,0.04)]"
                 >
                   <h3 className="text-xl font-bold">
                     {building.name}
@@ -1611,14 +1716,14 @@ export default function AdminView({
                   </p>
 
                   <div className="mt-4 grid grid-cols-2 gap-3">
-                    <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
+                    <div className="rounded-xl bg-slate-50 p-3">
                       <p className="text-xs text-slate-500">Этажи</p>
                       <p className="mt-1 text-xl font-bold">
                         {building.floors}
                       </p>
                     </div>
 
-                    <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
+                    <div className="rounded-xl bg-slate-50 p-3">
                       <p className="text-xs text-slate-500">
                         Аудитории
                       </p>
@@ -1627,14 +1732,14 @@ export default function AdminView({
                       </p>
                     </div>
 
-                    <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
+                    <div className="rounded-xl bg-slate-50 p-3">
                       <p className="text-xs text-slate-500">Активные</p>
                       <p className="mt-1 text-xl font-bold">
                         {activeBuildingRooms.length}
                       </p>
                     </div>
 
-                    <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
+                    <div className="rounded-xl bg-slate-50 p-3">
                       <p className="text-xs text-slate-500">
                         Вместимость
                       </p>
@@ -1643,7 +1748,7 @@ export default function AdminView({
                       </p>
                     </div>
 
-                    <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
+                    <div className="rounded-xl bg-slate-50 p-3">
                       <p className="text-xs text-slate-500">
                         Компьютеры
                       </p>
@@ -1652,7 +1757,7 @@ export default function AdminView({
                       </p>
                     </div>
 
-                    <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3">
+                    <div className="rounded-xl bg-slate-50 p-3">
                       <p className="text-xs text-slate-500">
                         Заняты сегодня
                       </p>
@@ -1666,7 +1771,7 @@ export default function AdminView({
                     <button
                       type="button"
                       onClick={() => openEditBuildingForm(building)}
-                      className="rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-100"
+                      className="rounded-xl border px-3 py-2 text-sm hover:bg-slate-50"
                     >
                       Изменить
                     </button>
@@ -1674,7 +1779,7 @@ export default function AdminView({
                     <button
                       type="button"
                       onClick={() => handleDeleteBuilding(building)}
-                      className="rounded-xl border border-red-200 bg-red-50/70 px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-100"
+                      className="rounded-xl border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50"
                     >
                       Удалить
                     </button>
@@ -1729,27 +1834,25 @@ export default function AdminView({
               </h3>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="text-sm">
-                  Аудитория
-                  <select
-                    required
-                    value={recurringForm.classroomId}
-                    onChange={(event) =>
-                      setRecurringForm({
-                        ...recurringForm,
-                        classroomId: event.target.value,
-                      })
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-200 p-3"
-                  >
-                    <option value="">Выберите аудиторию</option>
-                    {rooms.map((room) => (
-                      <option key={room.id} value={room.id}>
-                        {room.number} — {room.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <SearchableSelectField
+                  label="Аудитория"
+                  value={recurringForm.classroomId}
+                  placeholder="Выберите аудиторию"
+                  searchPlaceholder="Поиск аудитории..."
+                  options={[
+                    { value: "", label: "Выберите аудиторию" },
+                    ...rooms.map((room) => ({
+                      value: room.id,
+                      label: `${room.number} — ${room.name}`,
+                    })),
+                  ]}
+                  onChange={(value) =>
+                    setRecurringForm({
+                      ...recurringForm,
+                      classroomId: value,
+                    })
+                  }
+                />
 
                 <label className="text-sm">
                   Название занятия
@@ -1782,72 +1885,64 @@ export default function AdminView({
                   />
                 </label>
 
-                <label className="text-sm">
-                  День недели
-                  <select
-                    value={recurringForm.dayOfWeek}
-                    onChange={(event) =>
-                      setRecurringForm({
-                        ...recurringForm,
-                        dayOfWeek: event.target.value,
-                      })
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-200 p-3"
-                  >
-                    {weekdays.map((day, index) => (
-                      <option key={index} value={index}>
-                        {day}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <SearchableSelectField
+                  label="День недели"
+                  value={recurringForm.dayOfWeek}
+                  placeholder="Выберите день"
+                  searchPlaceholder="Поиск дня..."
+                  options={weekdays.map((day, index) => ({
+                    value: String(index),
+                    label: day,
+                  }))}
+                  onChange={(value) =>
+                    setRecurringForm({
+                      ...recurringForm,
+                      dayOfWeek: value,
+                    })
+                  }
+                />
 
-                <label className="text-sm">
-                  <div>
-  <label className="mb-1 block text-sm font-medium">
-    Время пары
-  </label>
+                <div className="text-sm">
+                  <span className="mb-2 block font-medium">
+                    Время пары
+                  </span>
 
-  <select
-    value={`${recurringForm.start}-${recurringForm.end}`}
-    onChange={(e) => {
-      const pair = lessonPairs.find(
-        (item) => `${item.start}-${item.end}` === e.target.value,
-      );
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {lessonPairs.map((pair) => {
+                      const value = `${pair.start}-${pair.end}`;
+                      const selected = selectedRecurringPairs.includes(value);
 
-      if (pair) {
-        setRecurringForm((prev) => ({
-          ...prev,
-          start: pair.start,
-          end: pair.end,
-        }));
-      }
-    }}
-    className="w-full rounded-lg border px-3 py-2"
-  >
-    {lessonPairs.map((pair) => (
-      <option
-        key={pair.start}
-        value={`${pair.start}-${pair.end}`}
-      >
-        {pair.label}
-      </option>
-    ))}
-  </select>
-</div>
-                  <input
-                    type="time"
-                    required
-                    value={recurringForm.end}
-                    onChange={(event) =>
-                      setRecurringForm({
-                        ...recurringForm,
-                        end: event.target.value,
-                      })
-                    }
-                    className="mt-1 w-full rounded-xl border border-slate-200 p-3"
-                  />
-                </label>
+                      return (
+                        <label
+                          key={value}
+                          className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition ${
+                            selected
+                              ? "border-blue-500 bg-blue-50 text-blue-800"
+                              : "border-slate-200 bg-white text-slate-700"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={() =>
+                              setSelectedRecurringPairs((current) =>
+                                current.includes(value)
+                                  ? current.filter((item) => item !== value)
+                                  : [...current, value],
+                              )
+                            }
+                            className="h-4 w-4"
+                          />
+                          <span>{pair.label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+
+                  <p className="mt-2 text-xs text-slate-500">
+                    Можно выбрать несколько пар.
+                  </p>
+                </div>
 
                 <label className="text-sm">
                   Действует с
@@ -1883,6 +1978,71 @@ export default function AdminView({
                   </span>
                 </label>
               </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowRecurringPreview((value) => !value)}
+                  className="rounded-xl border border-blue-200 px-5 py-2.5 text-sm font-medium text-blue-700"
+                >
+                  {showRecurringPreview ? "Скрыть предпросмотр" : "Предпросмотр расписания"}
+                </button>
+              </div>
+
+              {showRecurringPreview && (
+                <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+                  <h4 className="font-semibold text-slate-900">
+                    Предпросмотр регулярного расписания
+                  </h4>
+                  <p className="mt-1 text-sm text-slate-600">
+                    {recurringForm.title || "Название занятия не указано"} ·{" "}
+                    {weekdays[Number(recurringForm.dayOfWeek)]} ·{" "}
+                    {selectedRecurringPairs
+                      .map((value) => {
+                        const pair = lessonPairs.find(
+                          (item) => `${item.start}-${item.end}` === value,
+                        );
+                        return pair ? pair.label : "";
+                      })
+                      .filter(Boolean)
+                      .join(", ")}
+                  </p>
+                  <p className="text-sm text-slate-600">
+                    Аудитория:{" "}
+                    {rooms.find((room) => room.id === recurringForm.classroomId)?.number
+                      ?? "Не выбрана"}
+                  </p>
+
+                  {recurringPreviewDates.length > 0 ? (
+                    <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {recurringPreviewDates.map((date) => (
+                        <li
+                          key={date}
+                          className="rounded-lg bg-white px-3 py-2 text-sm text-slate-700"
+                        >
+                          {date} · {selectedRecurringPairs
+                            .map((value) => {
+                              const pair = lessonPairs.find(
+                                (item) => `${item.start}-${item.end}` === value,
+                              );
+                              return pair ? `${pair.start}–${pair.end}` : "";
+                            })
+                            .filter(Boolean)
+                            .join(", ")}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-3 text-sm text-slate-600">
+                      На выбранный день нет дат в указанном периоде.
+                    </p>
+                  )}
+
+                  <p className="mt-2 text-xs text-slate-500">
+                    Это предварительный просмотр. Изменения ещё не сохранены.
+                  </p>
+                </div>
+              )}
 
               {recurringError && (
                 <p className="text-sm text-red-600">{recurringError}</p>

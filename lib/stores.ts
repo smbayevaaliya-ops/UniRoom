@@ -400,39 +400,56 @@ async function saveBookingStatusToSupabase(
   id: number,
   status: BookingStatus,
   comment?: string,
-) {
-  const supabase = createClient();
+): Promise<{ ok: boolean; message?: string }> {
+  try {
+    const supabase = createClient();
 
-  const { error } = await supabase
-    .from("bookings")
-    .update({
-      status,
-      comment: comment?.trim() || null,
-    })
-    .eq("id", id);
+    const { data, error } = await supabase
+      .from("bookings")
+      .update({
+        status,
+        comment: comment?.trim() || null,
+      })
+      .eq("id", id)
+      .select("id")
+      .maybeSingle();
 
-  if (error) {
+    if (error) {
+      console.error("Ошибка сохранения статуса заявки:", error);
+      return { ok: false, message: error.message };
+    }
+
+    if (!data) {
+      return {
+        ok: false,
+        message: "Заявка не найдена или недостаточно прав для изменения.",
+      };
+    }
+
+    return { ok: true };
+  } catch (error) {
     console.error("Ошибка сохранения статуса заявки:", error);
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : "Неизвестная ошибка Supabase.",
+    };
   }
 }
 
-export function updateBookingStatus(
+export async function updateBookingStatus(
   id: number,
   status: BookingStatus,
   comment?: string,
-): UpdateStatusResult {
-  const current = expireRevisionBookings();
+): Promise<UpdateStatusResult> {
+  if (status === "APPROVED") {
+    await loadRecurringSchedule();
+  }
 
-  const target = current.find(
-    (item) => item.id === id,
-  );
+  const current = expireRevisionBookings();
+  const target = current.find((item) => item.id === id);
 
   if (!target) {
-    return {
-      ok: false,
-      conflicts: [],
-      message: "Заявка не найдена.",
-    };
+    return { ok: false, conflicts: [], message: "Заявка не найдена." };
   }
 
   if (
@@ -440,11 +457,7 @@ export function updateBookingStatus(
     target.status !== "REVISION" &&
     !(target.status === "APPROVED" && status === "CANCELLED")
   ) {
-    return {
-      ok: false,
-      conflicts: [],
-      message: "Эта заявка уже обработана.",
-    };
+    return { ok: false, conflicts: [], message: "Эта заявка уже обработана." };
   }
 
   if (status === "APPROVED") {
@@ -452,29 +465,32 @@ export function updateBookingStatus(
       const expiredComment =
         "Заявка отменена: время бронирования уже прошло.";
 
-      bookingsStore.set(
-        current.map((item) =>
-          item.id === id
-            ? {
-                ...item,
-                status: "CANCELLED",
-                comment: expiredComment,
-              }
-            : item,
-        ),
-      );
-
-      void saveBookingStatusToSupabase(
+      const saved = await saveBookingStatusToSupabase(
         id,
         "CANCELLED",
         expiredComment,
       );
 
+      if (!saved.ok) {
+        return {
+          ok: false,
+          conflicts: [],
+          message: saved.message,
+        };
+      }
+
+      bookingsStore.set(
+        current.map((item) =>
+          item.id === id
+            ? { ...item, status: "CANCELLED", comment: expiredComment }
+            : item,
+        ),
+      );
+
       return {
         ok: false,
         conflicts: [],
-        message:
-          "Нельзя одобрить заявку на прошедшее время.",
+        message: "Нельзя одобрить заявку на прошедшее время.",
       };
     }
 
@@ -494,10 +510,19 @@ export function updateBookingStatus(
       return {
         ok: false,
         conflicts,
-        message:
-          "Время пересекается с другим занятием или бронированием.",
+        message: "Время пересекается с другим занятием или бронированием.",
       };
     }
+  }
+
+  const saved = await saveBookingStatusToSupabase(id, status, comment);
+
+  if (!saved.ok) {
+    return {
+      ok: false,
+      conflicts: [],
+      message: saved.message,
+    };
   }
 
   bookingsStore.set(
@@ -512,11 +537,8 @@ export function updateBookingStatus(
     ),
   );
 
-  void saveBookingStatusToSupabase(id, status, comment);
-
   return { ok: true };
 }
-
 export function updateBookingTeacher(
   id: number,
   teacherId: string,

@@ -1,27 +1,24 @@
-export const instant = false;
+"use client";
 
-import { createClient } from "@/lib/supabase/server";
-import { redirect } from "next/navigation";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth-context";
 import CreateTeachersButton from "./CreateTeachersButton";
 import ResetTeacherPasswordsButton from "./ResetTeacherPasswordsButton";
 
-export default async function CreateTeachersPage() {
+export default function CreateTeachersPage() {
+  const router = useRouter();
+  const { user, profile, loading } = useAuth();
 
-  const supabase = await createClient();
+  useEffect(() => {
+    if (!loading && (!user || profile?.role !== "ADMIN")) {
+      router.replace(user ? "/" : "/login");
+    }
+  }, [loading, user, profile, router]);
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) redirect("/login");
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single();
-
-  if (profile?.role !== "ADMIN") redirect("/");
+  if (loading || !user || profile?.role !== "ADMIN") {
+    return <div className="p-8">Загрузка...</div>;
+  }
 
   return (
     <main className="p-8">
